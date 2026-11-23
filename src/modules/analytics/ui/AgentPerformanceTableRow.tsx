@@ -1,13 +1,26 @@
 import { Link } from "@tanstack/react-router";
-import { MessageSquare, Star, AlertTriangle, CheckCircle2 } from "lucide-react";
+import { MessageSquare, Star, AlertTriangle, CheckCircle2, History } from "lucide-react";
 import type { AgentPerformanceDto } from "../domain/analytics.types";
 import { initialsFromName } from "@/modules/identity/domain/session";
 
 interface AgentPerformanceTableRowProps {
   agent: AgentPerformanceDto;
+  onSelectAgent?: (agent: AgentPerformanceDto) => void;
 }
 
-export function AgentPerformanceTableRow({ agent }: AgentPerformanceTableRowProps) {
+function formatShortDate(iso?: string | null): string {
+  if (!iso) return "Sin actividad";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString("es-EC", {
+    month: "short",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+export function AgentPerformanceTableRow({ agent, onSelectAgent }: AgentPerformanceTableRowProps) {
   const getRoleBadge = (role: string) => {
     switch (role) {
       case "admin":
@@ -138,12 +151,32 @@ export function AgentPerformanceTableRow({ agent }: AgentPerformanceTableRowProp
         )}
       </td>
 
-      {/* Casos Asignados */}
+      {/* Casos Intervenidos / Resueltos */}
       <td className="py-2.5 px-3">
         <div className="flex flex-col">
-          <span className="font-mono font-bold text-foreground text-xs">{agent.casesAssigned}</span>
-          <span className="text-[10px] text-muted-foreground">
-            {agent.casesCompleted} resueltos
+          <span
+            className="font-mono font-bold text-foreground text-xs"
+            title="Casos intervenidos (incluye compartidos multi-agente)"
+          >
+            {agent.casesTouched ?? agent.casesAssigned} interv.
+          </span>
+          <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">
+            {agent.casesResolved ?? agent.casesCompleted} resueltos
+            {agent.casesTransferred > 0 ? ` · ${agent.casesTransferred} deriv.` : ""}
+          </span>
+        </div>
+      </td>
+
+      {/* Clientes únicos / Último caso */}
+      <td className="py-2.5 px-3">
+        <div className="flex flex-col">
+          <span className="font-mono font-bold text-foreground text-xs">
+            {agent.uniqueCustomersCount !== undefined
+              ? `${agent.uniqueCustomersCount} clientes`
+              : "—"}
+          </span>
+          <span className="text-[10px] text-muted-foreground font-mono">
+            {formatShortDate(agent.lastCaseAt)}
           </span>
         </div>
       </td>
@@ -194,17 +227,30 @@ export function AgentPerformanceTableRow({ agent }: AgentPerformanceTableRowProp
       {/* Cordialidad */}
       <td className="py-2.5 px-3">{getCordialityBadge(agent.avgCordialityScore)}</td>
 
-      {/* Chat 1:1 directo */}
+      {/* Acciones: Últimos casos + Chat 1:1 */}
       <td className="py-2.5 px-3 text-right">
-        <Link
-          to="/chat-interno"
-          search={{ peerId: agent.agentId }}
-          title={`Abrir chat 1:1 con ${agent.agentName}`}
-          className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-border bg-background hover:bg-primary hover:text-primary-foreground hover:border-primary text-xs font-semibold text-muted-foreground transition-all shadow-xs cursor-pointer"
-        >
-          <MessageSquare className="size-3" />
-          <span className="hidden sm:inline">Chat</span>
-        </Link>
+        <div className="inline-flex items-center gap-1.5">
+          {onSelectAgent && (
+            <button
+              type="button"
+              onClick={() => onSelectAgent(agent)}
+              title={`Ver últimos casos atendidos por ${agent.agentName}`}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-border bg-background hover:bg-muted text-xs font-semibold text-foreground transition-all shadow-xs cursor-pointer"
+            >
+              <History className="size-3 text-primary" />
+              <span className="hidden sm:inline">Casos</span>
+            </button>
+          )}
+          <Link
+            to="/chat-interno"
+            search={{ peerId: agent.agentId }}
+            title={`Abrir chat 1:1 con ${agent.agentName}`}
+            className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-border bg-background hover:bg-primary hover:text-primary-foreground hover:border-primary text-xs font-semibold text-muted-foreground transition-all shadow-xs cursor-pointer"
+          >
+            <MessageSquare className="size-3" />
+            <span className="hidden sm:inline">Chat</span>
+          </Link>
+        </div>
       </td>
     </tr>
   );

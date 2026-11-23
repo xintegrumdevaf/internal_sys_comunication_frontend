@@ -1,5 +1,6 @@
 import React, { memo } from "react";
 import { Bot, Trash2, UserCheck } from "lucide-react";
+import { AutoResizeTextarea } from "@/components/ui/auto-resize-textarea";
 import type { DepartmentHandlingMode } from "@/modules/identity/domain/department";
 
 export type CaseItemForm = {
@@ -106,12 +107,12 @@ export const DepartmentCaseFormCard = memo(function DepartmentCaseFormCard({
               (Entrenamiento directo para el modelo de IA)
             </span>
           </label>
-          <textarea
-            rows={2}
+          <AutoResizeTextarea
+            minRows={2}
             value={caseItem.description}
             onChange={(e) => onUpdate(index, { description: e.target.value })}
             placeholder="Ej: cuando el cliente pide darse de baja, devolver los equipos o cancelar el servicio"
-            className="w-full px-3 py-1.5 rounded-lg border border-border bg-background text-xs outline-none focus:ring-2 focus:ring-primary/20 resize-y"
+            className="w-full px-3 py-1.5 rounded-lg border border-border bg-background text-xs outline-none focus:ring-2 focus:ring-primary/20 leading-relaxed"
           />
         </div>
       </div>

@@ -21,6 +21,7 @@ const emptyForm: DepartmentFormState = {
   description: "",
   visibility: "shared",
   maxConcurrentCases: 6,
+  fallbackDepartmentId: null,
   cases: [],
 };
 
@@ -124,6 +125,7 @@ export function DepartmentsDirectoryPanel() {
         description: dept.description ?? "",
         visibility: dept.visibility,
         maxConcurrentCases: dept.maxConcurrentCases ?? 6,
+        fallbackDepartmentId: dept.fallbackDepartmentId ?? null,
         cases: initialCases,
       });
       setAutoSlugEnabled(false);
@@ -244,6 +246,7 @@ export function DepartmentsDirectoryPanel() {
         description: form.description.trim(),
         visibility: form.visibility,
         maxConcurrentCases: form.maxConcurrentCases,
+        fallbackDepartmentId: form.fallbackDepartmentId || null,
         cases: payloadCases,
       });
       if (ok) {
@@ -262,6 +265,7 @@ export function DepartmentsDirectoryPanel() {
         description: form.description.trim(),
         visibility: form.visibility,
         maxConcurrentCases: form.maxConcurrentCases,
+        ...(form.fallbackDepartmentId ? { fallbackDepartmentId: form.fallbackDepartmentId } : {}),
         cases: payloadCases,
       });
       if (ok) closeForm();
@@ -280,6 +284,7 @@ export function DepartmentsDirectoryPanel() {
         <DepartmentWorkspace
           editingId={editingId}
           form={form}
+          departments={departments}
           busy={busy}
           canSubmit={canSubmit}
           autoSlugEnabled={autoSlugEnabled}

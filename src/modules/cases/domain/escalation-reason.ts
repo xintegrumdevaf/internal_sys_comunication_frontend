@@ -62,6 +62,36 @@ export function describeHumanHandling(params: {
     };
   }
 
+  if (upper.includes("AI_WAITING_TIMEOUT")) {
+    return {
+      category: "ai_error",
+      badgeLabel: agent
+        ? `${agent} · Rescatado IA`
+        : isWaitingQueue
+          ? "En cola · Rescatado IA"
+          : "Rescatado IA",
+      reasonLabel: "Tiempo de espera con IA agotado",
+      detail: `El cliente no completó los datos solicitados por el asistente IA dentro del tiempo límite y el caso fue derivado al área.${queueSuffix}`,
+      tone: "warning",
+      isWaitingQueue,
+    };
+  }
+
+  if (upper.includes("AI_STUCK_TIMEOUT")) {
+    return {
+      category: "ai_error",
+      badgeLabel: agent
+        ? `${agent} · Atasco IA`
+        : isWaitingQueue
+          ? "En cola · Atasco IA"
+          : "Atasco IA",
+      reasonLabel: "Atasco detectado en flujo automático",
+      detail: `El flujo de IA permaneció en estado activo sin avanzar y el caso fue derivado automáticamente para atención humana.${queueSuffix}`,
+      tone: "warning",
+      isWaitingQueue,
+    };
+  }
+
   if (upper.includes("TIMEOUT")) {
     return {
       category: "external_error",

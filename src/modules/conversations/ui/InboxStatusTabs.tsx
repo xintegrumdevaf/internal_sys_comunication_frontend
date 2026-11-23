@@ -56,7 +56,7 @@ export function InboxStatusTabs({
       label: "En espera",
       hint: "Pausadas",
       description:
-        "Casos pausados esperando datos o comprobantes del cliente, o agendados para más tarde.",
+        "Casos agendados por un asesor o en espera de datos/comprobantes con el asistente IA.",
       badge: pendingCount,
       badgeColor: "bg-sky-500/15 text-sky-700 dark:text-sky-300",
     },

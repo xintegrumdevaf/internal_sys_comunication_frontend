@@ -19,6 +19,7 @@ export interface Department {
   visibility: "shared" | "restricted";
   active: boolean;
   maxConcurrentCases?: number; // Cupo máximo de casos activos en simultáneo por agente (default: 6)
+  fallbackDepartmentId?: string | null; // Departamento de respaldo si no hay asesores conectados
   cases?: DepartmentCase[]; // Lista de casos/solicitudes que atiende
   createdAt?: string;
 }
@@ -29,6 +30,7 @@ export interface CreateDepartmentPayload {
   description?: string;
   visibility?: "shared" | "restricted";
   maxConcurrentCases?: number;
+  fallbackDepartmentId?: string | null;
   cases?: Array<{
     label: string;
     description: string;
@@ -43,6 +45,7 @@ export interface UpdateDepartmentPayload {
   description?: string;
   visibility?: "shared" | "restricted";
   maxConcurrentCases?: number;
+  fallbackDepartmentId?: string | null;
   active?: boolean;
   cases?: Array<{
     id?: string;

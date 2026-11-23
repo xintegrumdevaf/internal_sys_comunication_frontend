@@ -65,4 +65,24 @@ describe("describeHumanHandling", () => {
     expect(res.tone).toBe("info");
     expect(res.badgeLabel).toBe("Manual: Ana");
   });
+
+  it("distingue casos rescatados por timeout de espera o atasco en IA", () => {
+    const waitingRes = describeHumanHandling({
+      status: "HUMAN_ACTIVE",
+      assignedAgentName: "Gabriela",
+      disabledReason: "AI_WAITING_TIMEOUT",
+    });
+    expect(waitingRes.tone).toBe("warning");
+    expect(waitingRes.badgeLabel).toBe("Gabriela · Rescatado IA");
+    expect(waitingRes.reasonLabel).toContain("espera con IA");
+
+    const stuckRes = describeHumanHandling({
+      status: "ESCALATED",
+      assignedAgentName: null,
+      disabledReason: "AI_STUCK_TIMEOUT",
+    });
+    expect(stuckRes.tone).toBe("warning");
+    expect(stuckRes.badgeLabel).toBe("En cola · Atasco IA");
+    expect(stuckRes.isWaitingQueue).toBe(true);
+  });
 });

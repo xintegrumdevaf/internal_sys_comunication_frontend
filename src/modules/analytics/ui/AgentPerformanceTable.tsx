@@ -6,6 +6,7 @@ import { AgentPerformanceTableRow } from "./AgentPerformanceTableRow";
 interface AgentPerformanceTableProps {
   agents: AgentPerformanceDto[];
   isLoading?: boolean;
+  onSelectAgent?: (agent: AgentPerformanceDto) => void;
 }
 
 type SortField =
@@ -18,7 +19,11 @@ type SortField =
   | "fcrRatePercentage"
   | "avgCordialityScore";
 
-export function AgentPerformanceTable({ agents, isLoading }: AgentPerformanceTableProps) {
+export function AgentPerformanceTable({
+  agents,
+  isLoading,
+  onSelectAgent,
+}: AgentPerformanceTableProps) {
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState<SortField>("activeCasesNow");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
@@ -167,13 +172,19 @@ export function AgentPerformanceTable({ agents, isLoading }: AgentPerformanceTab
               </th>
               <th
                 className="py-2.5 px-3 cursor-pointer hover:text-foreground"
-                title="Casos asignados en el período"
+                title="Casos intervenidos (incluye compartidos multi-agente) y casos resueltos por el agente"
                 onClick={() => handleSort("casesAssigned")}
               >
                 <div className="flex items-center gap-1">
-                  <span>Asignados</span>
+                  <span>Intervenidos / Resueltos</span>
                   <ArrowUpDown className="size-3 opacity-60" />
                 </div>
+              </th>
+              <th
+                className="py-2.5 px-3"
+                title="Clientes únicos atendidos por este agente y fecha del último caso"
+              >
+                Clientes / Último Caso
               </th>
               <th
                 className="py-2.5 px-3 cursor-pointer hover:text-foreground"
@@ -230,12 +241,16 @@ export function AgentPerformanceTable({ agents, isLoading }: AgentPerformanceTab
           </thead>
           <tbody className="divide-y divide-border">
             {paginatedAgents.map((agent) => (
-              <AgentPerformanceTableRow key={agent.agentId} agent={agent} />
+              <AgentPerformanceTableRow
+                key={agent.agentId}
+                agent={agent}
+                onSelectAgent={onSelectAgent}
+              />
             ))}
 
             {paginatedAgents.length === 0 && (
               <tr>
-                <td colSpan={10} className="py-8 text-center text-xs text-muted-foreground">
+                <td colSpan={11} className="py-8 text-center text-xs text-muted-foreground">
                   {search
                     ? `No se encontraron agentes que coincidan con "${search}".`
                     : "No hay datos de rendimiento para los filtros seleccionados."}

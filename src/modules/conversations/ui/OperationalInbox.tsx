@@ -863,9 +863,15 @@ export function OperationalInbox({
     [openConversations, slaConfig],
   );
 
+  const isConversationWaiting = useCallback((c: ConversationDto): boolean => {
+    return (
+      c.status === "pending" || (c.status === "open" && c.activeCase?.status === "WAITING_USER")
+    );
+  }, []);
+
   const pendingCount = useMemo(
-    () => conversations.filter((c) => c.status === "pending").length,
-    [conversations],
+    () => conversations.filter(isConversationWaiting).length,
+    [conversations, isConversationWaiting],
   );
 
   const resolvedCount = useMemo(
@@ -893,8 +899,8 @@ export function OperationalInbox({
           ((c.unreadCount ?? 0) > 0 || calculateConversationSla(c, slaConfig).isBreached),
       );
     } else if (activeTab === "pending") {
-      // Casos en pausa, agendados o esperando respuesta del cliente
-      list = conversations.filter((c) => c.status === "pending");
+      // Casos en pausa, agendados por asesor o esperando respuesta del cliente con IA (WAITING_USER)
+      list = conversations.filter(isConversationWaiting);
     } else if (activeTab === "resolved") {
       list = conversations.filter((c) => c.status === "resolved");
     } else if (activeTab === "closed") {
@@ -957,6 +963,7 @@ export function OperationalInbox({
     session,
     directory,
     deepSearchResults,
+    isConversationWaiting,
   ]);
 
   // Un chat nuevo reordena la lista. Sin esto el scroll vuelve a 0 y el agente

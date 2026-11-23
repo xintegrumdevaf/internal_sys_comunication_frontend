@@ -11,6 +11,7 @@ import {
   UserCheck,
   X,
 } from "lucide-react";
+import type { Department } from "@/modules/identity/domain/department";
 import { DepartmentCaseFormCard, type CaseItemForm } from "./DepartmentCaseFormCard";
 import { DepartmentParamsCard, type DepartmentFormState } from "./DepartmentParamsCard";
 
@@ -19,6 +20,7 @@ export type { DepartmentFormState };
 interface DepartmentWorkspaceProps {
   editingId: string | null;
   form: DepartmentFormState;
+  departments?: Department[];
   busy: boolean;
   canSubmit: boolean;
   autoSlugEnabled: boolean;
@@ -38,6 +40,7 @@ const CASES_PAGE_SIZE = 10;
 export function DepartmentWorkspace({
   editingId,
   form,
+  departments = [],
   busy,
   canSubmit,
   autoSlugEnabled,
@@ -157,6 +160,8 @@ export function DepartmentWorkspace({
             autoSlugEnabled={autoSlugEnabled}
             aiCount={aiCount}
             humanCount={humanCount}
+            departments={departments}
+            currentDepartmentId={editingId}
             onFormChange={onFormChange}
             onToggleAutoSlug={onToggleAutoSlug}
           />

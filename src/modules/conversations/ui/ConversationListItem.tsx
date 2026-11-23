@@ -155,8 +155,12 @@ export function ConversationListItem({
           {(() => {
             const isTerminalCase = (status?: string) =>
               status === "COMPLETED" || status === "EXPIRED" || status === "CANCELLED";
+            const isClosedWithoutExplicitCase =
+              (c.status === "resolved" || c.status === "closed") && !c.activeCaseId;
             const liveCase =
-              c.activeCase && !isTerminalCase(c.activeCase.status) ? c.activeCase : null;
+              !isClosedWithoutExplicitCase && c.activeCase && !isTerminalCase(c.activeCase.status)
+                ? c.activeCase
+                : null;
 
             if (liveCase) {
               const isHuman =

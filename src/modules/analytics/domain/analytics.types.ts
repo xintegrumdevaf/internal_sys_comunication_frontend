@@ -73,8 +73,12 @@ export type AgentPerformanceDto = {
   activeCasesNow: number;
   maxCapacityThreshold: number;
   casesAssigned: number;
+  casesTouched?: number;
   casesCompleted: number;
+  casesResolved?: number;
   casesTransferred: number;
+  uniqueCustomersCount?: number;
+  lastCaseAt?: string | null;
   avgFirstResponseTimeMs: number | null;
   avgHandlingTimeMinutes: number | null;
   fcrRatePercentage: number | null;
@@ -92,10 +96,139 @@ export type InfrastructureAlertDto = {
   isHighVolumeAlert: boolean;
 };
 
+export type DepartmentSummaryItemDto = {
+  departmentId: string;
+  departmentName: string;
+  totalCases: number;
+  activeCases: number;
+  completedCases: number;
+  botContainmentRate: number;
+  escalationRate: number;
+  unassignedCases: number;
+  uniqueCustomersCount: number;
+  totalAgentsCount: number;
+  onShiftAgentsCount: number;
+  maxCapacity: number;
+  saturationPct: number;
+};
+
+export type AnalyticsCaseAttentionMode = "AI_ONLY" | "AI_AND_HUMAN" | "HUMAN_DIRECT";
+
+export type AnalyticsParticipatingAgent = {
+  agentId: string;
+  agentName: string;
+};
+
+export type AnalyticsCaseItemDto = {
+  caseId: string;
+  conversationId: string;
+  createdAt: string;
+  updatedAt: string;
+  closedAt: string | null;
+  status: string;
+  workflowType: string;
+  reason: string | null;
+  departmentId: string | null;
+  departmentName: string;
+  customerKey: string;
+  customerId: string | null;
+  customerName: string;
+  waPhone: string;
+  nationalId: string | null;
+  attentionMode: AnalyticsCaseAttentionMode;
+  ownerAgentId: string | null;
+  ownerAgentName: string | null;
+  closedByAgentId: string | null;
+  closedByAgentName: string | null;
+  participatingAgents: AnalyticsParticipatingAgent[];
+  handoffCount: number;
+};
+
+export type PaginatedAnalyticsCasesDto = {
+  items: AnalyticsCaseItemDto[];
+  total: number;
+  page: number;
+  pageSize: number;
+};
+
+export type AnalyticsCustomerAgentSummary = {
+  agentId: string;
+  agentName: string;
+  casesCount: number;
+};
+
+export type AnalyticsCustomerCaseBrief = {
+  caseId: string;
+  conversationId: string;
+  createdAt: string;
+  status: string;
+  workflowType: string;
+  reason: string | null;
+  departmentName: string;
+  ownerAgentName: string | null;
+  participatingAgents: string[];
+};
+
+export type AnalyticsCustomerItemDto = {
+  customerKey: string;
+  customerId: string | null;
+  customerName: string;
+  waPhone: string;
+  nationalId: string | null;
+  departmentNames: string[];
+  totalCases: number;
+  completedCases: number;
+  activeCases: number;
+  lastCaseAt: string;
+  lastCaseStatus: string;
+  lastCaseWorkflowType: string;
+  lastCaseReason: string | null;
+  lastConversationId: string;
+  lastAgentId: string | null;
+  lastAgentName: string | null;
+  participatingAgents: AnalyticsCustomerAgentSummary[];
+  distinctAgentsCount: number;
+  recentCases: AnalyticsCustomerCaseBrief[];
+};
+
+export type PaginatedAnalyticsCustomersDto = {
+  items: AnalyticsCustomerItemDto[];
+  total: number;
+  page: number;
+  pageSize: number;
+};
+
+export type AnalyticsExportSection = "summary" | "agents" | "cases" | "customers";
+
+export type AnalyticsExportEstimateDto = {
+  totalCases: number;
+  uniqueCustomers: number;
+  agentsCount: number;
+  departmentsCount: number;
+  maxRowsPerSheet: number;
+  exceedsLimit: boolean;
+};
+
 export type AnalyticsFilterParams = {
   from?: string;
   to?: string;
   departmentId?: string;
+};
+
+export type AnalyticsCasesFilterParams = AnalyticsFilterParams & {
+  agentId?: string;
+  status?: string;
+  attentionMode?: AnalyticsCaseAttentionMode;
+  search?: string;
+  page?: number;
+  pageSize?: number;
+};
+
+export type AnalyticsCustomersFilterParams = AnalyticsFilterParams & {
+  agentId?: string;
+  search?: string;
+  page?: number;
+  pageSize?: number;
 };
 
 export type DateRangePreset = "today" | "7d" | "30d" | "custom";

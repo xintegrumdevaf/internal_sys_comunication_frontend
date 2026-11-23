@@ -458,18 +458,19 @@ export function useOperationalInbox(options: InboxOptions = {}) {
       return explicitActive;
     }
 
-    // 2. Cualquier caso en progreso no terminal
+    // 2. Si la conversación está resuelta o cerrada (sin activeCaseId vivo), mostrar el último caso completado para consulta histórica
+    if (selected.status === "resolved" || selected.status === "closed") {
+      const completedCase = convCases.find((c) => c.status === "COMPLETED");
+      return explicitActive ?? completedCase ?? convCases[0] ?? null;
+    }
+
+    // 3. Cualquier caso en progreso no terminal
     const inProgressCase =
       convCases.find((c) => c.status === "WAITING_USER" || c.status === "ACTIVE") ??
       convCases.find((c) => c.status === "ESCALATED" || c.status === "HUMAN_ACTIVE") ??
       convCases.find((c) => c.status === "NEW" || c.status === "PAUSED");
     if (inProgressCase) {
       return inProgressCase;
-    }
-
-    // 3. Si la conversación está resuelta o cerrada, mostrar el último caso completado para consulta histórica
-    if (selected.status === "resolved" || selected.status === "closed") {
-      return explicitActive ?? convCases[0] ?? null;
     }
 
     // 4. Si la conversación está abierta o en espera pero no tiene un caso en curso, no hay caso activo

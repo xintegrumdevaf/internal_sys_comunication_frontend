@@ -1,6 +1,7 @@
 import React from "react";
 import { Bot, Building2, UserCheck } from "lucide-react";
-import type { DepartmentVisibility } from "@/modules/identity/domain/department";
+import { AutoResizeTextarea } from "@/components/ui/auto-resize-textarea";
+import type { Department, DepartmentVisibility } from "@/modules/identity/domain/department";
 import type { CaseItemForm } from "./DepartmentCaseFormCard";
 
 export interface DepartmentFormState {
@@ -9,6 +10,7 @@ export interface DepartmentFormState {
   description: string;
   visibility: DepartmentVisibility;
   maxConcurrentCases: number;
+  fallbackDepartmentId: string | null;
   cases: CaseItemForm[];
 }
 
@@ -17,6 +19,8 @@ interface DepartmentParamsCardProps {
   autoSlugEnabled: boolean;
   aiCount: number;
   humanCount: number;
+  departments?: Department[];
+  currentDepartmentId?: string | null;
   onFormChange: (updater: (prev: DepartmentFormState) => DepartmentFormState) => void;
   onToggleAutoSlug: (enabled: boolean) => void;
 }
@@ -26,9 +30,12 @@ export function DepartmentParamsCard({
   autoSlugEnabled,
   aiCount,
   humanCount,
+  departments = [],
+  currentDepartmentId,
   onFormChange,
   onToggleAutoSlug,
 }: DepartmentParamsCardProps) {
+  const fallbackCandidates = departments.filter((d) => d.active && d.id !== currentDepartmentId);
   return (
     <div className="space-y-4">
       <div className="p-4 sm:p-5 rounded-2xl border border-border/80 bg-card/70 backdrop-blur-xs space-y-4 shadow-xs">
@@ -117,14 +124,41 @@ export function DepartmentParamsCard({
 
           <label className="text-xs space-y-1 block">
             <span className="font-bold uppercase tracking-wider text-muted-foreground block text-[10px]">
+              Departamento de Respaldo (Desborde)
+            </span>
+            <select
+              value={form.fallbackDepartmentId ?? ""}
+              onChange={(e) =>
+                onFormChange((f) => ({
+                  ...f,
+                  fallbackDepartmentId: e.target.value ? e.target.value : null,
+                }))
+              }
+              className="w-full px-3 py-2 rounded-xl border border-border bg-background text-xs outline-none focus:ring-2 focus:ring-primary/20 cursor-pointer"
+            >
+              <option value="">Sin respaldo (escalar a supervisión)</option>
+              {fallbackCandidates.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+            <span className="text-[10px] text-muted-foreground block leading-snug pt-0.5">
+              Si pasan 15 min sin asesores conectados en esta área, los casos en cola pasan a este
+              respaldo (o a un supervisor en turno).
+            </span>
+          </label>
+
+          <label className="text-xs space-y-1 block">
+            <span className="font-bold uppercase tracking-wider text-muted-foreground block text-[10px]">
               Descripción o Rol Operativo
             </span>
-            <textarea
-              rows={3}
+            <AutoResizeTextarea
+              minRows={3}
               value={form.description}
               onChange={(e) => onFormChange((f) => ({ ...f, description: e.target.value }))}
               placeholder="Ej: Área técnica encargada de atender caídas de enlace, lentitud o incidencias de fibra óptica."
-              className="w-full px-3 py-2 rounded-xl border border-border bg-background text-xs outline-none focus:ring-2 focus:ring-primary/20 resize-y leading-relaxed"
+              className="w-full px-3 py-2 rounded-xl border border-border bg-background text-xs outline-none focus:ring-2 focus:ring-primary/20 leading-relaxed"
             />
           </label>
         </div>

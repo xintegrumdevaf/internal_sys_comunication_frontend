@@ -7,6 +7,8 @@ import type {
   AIEfficiencyDto,
   AgentPerformanceDto,
   AnalyticsFilterParams,
+  DepartmentSummaryItemDto,
+  AnalyticsCustomerItemDto,
 } from "../domain/analytics.types";
 import type { DepartmentDto } from "@/modules/identity/domain/department";
 import {
@@ -25,8 +27,11 @@ export interface AnalyticsPrintReportModalProps {
   aiEfficiency?: AIEfficiencyDto;
   agentsPerformance?: AgentPerformanceDto[];
   departments?: DepartmentDto[];
+  departmentsSummary?: DepartmentSummaryItemDto[];
+  topCustomers?: AnalyticsCustomerItemDto[];
   filters: AnalyticsFilterParams;
   departmentName?: string;
+  onOpenExcelSelector?: () => void;
 }
 
 function formatDateLabel(iso?: string): string {
@@ -55,8 +60,11 @@ export function AnalyticsPrintReportModal({
   aiEfficiency,
   agentsPerformance = [],
   departments = [],
+  departmentsSummary = [],
+  topCustomers = [],
   filters,
   departmentName,
+  onOpenExcelSelector,
 }: AnalyticsPrintReportModalProps) {
   const [mounted, setMounted] = useState(false);
 
@@ -197,6 +205,10 @@ export function AnalyticsPrintReportModal({
   ];
 
   const handleExcelExport = () => {
+    if (onOpenExcelSelector) {
+      onOpenExcelSelector();
+      return;
+    }
     exportAnalyticsToExcel({
       overview,
       distribution,
@@ -402,8 +414,9 @@ export function AnalyticsPrintReportModal({
                     <tr>
                       <th className="py-1.5 px-3">Asesor</th>
                       <th className="py-1.5 px-2">Depto</th>
-                      <th className="py-1.5 px-2 text-right">Asignados</th>
+                      <th className="py-1.5 px-2 text-right">Intervenidos</th>
                       <th className="py-1.5 px-2 text-right">Resueltos</th>
+                      <th className="py-1.5 px-2 text-right">Clientes</th>
                       <th className="py-1.5 px-2 text-right">1ra Resp.</th>
                       <th className="py-1.5 px-2 text-right">T. Atención</th>
                       <th className="py-1.5 px-2 text-right">FCR %</th>
@@ -420,9 +433,14 @@ export function AnalyticsPrintReportModal({
                           <td className="py-1 px-2 text-slate-600 truncate max-w-[110px]">
                             {a.primaryDepartmentName || "Sin asignar"}
                           </td>
-                          <td className="py-1 px-2 text-right text-slate-700">{a.casesAssigned}</td>
+                          <td className="py-1 px-2 text-right text-slate-700">
+                            {a.casesTouched ?? a.casesAssigned}
+                          </td>
                           <td className="py-1 px-2 text-right font-semibold text-emerald-700">
-                            {a.casesCompleted}
+                            {a.casesResolved ?? a.casesCompleted}
+                          </td>
+                          <td className="py-1 px-2 text-right text-slate-700">
+                            {a.uniqueCustomersCount ?? "-"}
                           </td>
                           <td className="py-1 px-2 text-right text-slate-600">
                             {a.avgFirstResponseTimeMs
@@ -437,7 +455,7 @@ export function AnalyticsPrintReportModal({
                           <td className="py-1 px-2 text-right text-slate-700">
                             {a.fcrRatePercentage !== null &&
                             a.fcrRatePercentage !== undefined &&
-                            a.casesAssigned > 0
+                            (a.casesTouched ?? a.casesAssigned) > 0
                               ? `${a.fcrRatePercentage.toFixed(1)}%`
                               : "-"}
                           </td>
@@ -450,7 +468,7 @@ export function AnalyticsPrintReportModal({
                       ))
                     ) : (
                       <tr>
-                        <td colSpan={8} className="py-2.5 px-3 text-center text-slate-400">
+                        <td colSpan={9} className="py-2.5 px-3 text-center text-slate-400">
                           No hay datos de asesores
                         </td>
                       </tr>
@@ -458,6 +476,10 @@ export function AnalyticsPrintReportModal({
                   </tbody>
                 </table>
               </div>
+              <p className="text-[10px] text-slate-500">
+                * Intervenidos incluye casos compartidos entre varios agentes. Resueltos corresponde
+                exclusivamente al agente que cerró el caso.
+              </p>
             </div>
 
             {/* 4. Capacidad Instalada y Semáforo de Saturación */}
@@ -502,6 +524,101 @@ export function AnalyticsPrintReportModal({
                             >
                               {c.label}
                             </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {/* 5. Comparativa por Departamento (si hay resumen consolidado) */}
+            {departmentsSummary.length > 0 && (
+              <div className="space-y-2 avoid-break">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 border-l-3 border-indigo-600 pl-2">
+                  5. Comparativa Consolidada por Departamento
+                </h3>
+                <div className="border border-slate-200 rounded-lg overflow-x-auto">
+                  <table className="w-full text-left text-xs min-w-[580px] sm:min-w-full">
+                    <thead className="bg-slate-100 text-slate-700 font-semibold border-b border-slate-200">
+                      <tr>
+                        <th className="py-1.5 px-3">Departamento</th>
+                        <th className="py-1.5 px-2 text-right">Casos</th>
+                        <th className="py-1.5 px-2 text-right">Resueltos</th>
+                        <th className="py-1.5 px-2 text-right">Clientes Únicos</th>
+                        <th className="py-1.5 px-2 text-right">Contención IA</th>
+                        <th className="py-1.5 px-2 text-right">Saturación</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {departmentsSummary.map((d) => (
+                        <tr key={d.departmentId}>
+                          <td className="py-1 px-3 font-medium text-slate-800">
+                            {d.departmentName}
+                          </td>
+                          <td className="py-1 px-2 text-right text-slate-700">{d.totalCases}</td>
+                          <td className="py-1 px-2 text-right font-semibold text-emerald-700">
+                            {d.completedCases}
+                          </td>
+                          <td className="py-1 px-2 text-right text-slate-700">
+                            {d.uniqueCustomersCount}
+                          </td>
+                          <td className="py-1 px-2 text-right text-sky-700">
+                            {d.botContainmentRate.toFixed(1)}%
+                          </td>
+                          <td className="py-1 px-2 text-right font-bold text-slate-800">
+                            {d.saturationPct}%
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {/* 6. Muestra Ejecutiva de Clientes Atendidos Recientes */}
+            {topCustomers.length > 0 && (
+              <div className="space-y-2 avoid-break">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 border-l-3 border-amber-600 pl-2">
+                    6. Clientes Atendidos Recientes (Muestra Ejecutiva)
+                  </h3>
+                  <span className="text-[10px] text-slate-500">
+                    Listado completo disponible en Excel
+                  </span>
+                </div>
+                <div className="border border-slate-200 rounded-lg overflow-x-auto">
+                  <table className="w-full text-left text-xs min-w-[580px] sm:min-w-full">
+                    <thead className="bg-slate-100 text-slate-700 font-semibold border-b border-slate-200">
+                      <tr>
+                        <th className="py-1.5 px-3">Cliente</th>
+                        <th className="py-1.5 px-2">Teléfono</th>
+                        <th className="py-1.5 px-2 text-right">Casos</th>
+                        <th className="py-1.5 px-2">Último Motivo</th>
+                        <th className="py-1.5 px-2">Agentes Participantes</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {topCustomers.slice(0, 15).map((c) => (
+                        <tr key={c.customerKey}>
+                          <td className="py-1 px-3 font-medium text-slate-800">{c.customerName}</td>
+                          <td className="py-1 px-2 font-mono text-slate-600">{c.waPhone}</td>
+                          <td className="py-1 px-2 text-right font-semibold text-slate-800">
+                            {c.totalCases}
+                          </td>
+                          <td className="py-1 px-2 text-slate-600 truncate max-w-[160px]">
+                            {c.lastCaseReason
+                              ? formatEscalationReason(c.lastCaseReason)
+                              : formatWorkflow(c.lastCaseWorkflowType)}
+                          </td>
+                          <td className="py-1 px-2 text-slate-700">
+                            {c.participatingAgents.length > 0
+                              ? c.participatingAgents
+                                  .map((a) => `${a.agentName} (${a.casesCount})`)
+                                  .join(", ")
+                              : "Bot IA"}
                           </td>
                         </tr>
                       ))}
