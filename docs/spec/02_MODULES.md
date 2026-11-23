@@ -109,3 +109,189 @@ Una conversación de WhatsApp reabierta por un nuevo mensaje inbound del cliente
 El módulo de administración de Telegram en `/configuracion` sigue separación hexagonal estricta: constantes en `domain/telegram-settings.defaults.ts`, estado y acciones API en `application/use-telegram-settings.ts`, y subcomponentes presentacionales en `ui/telegram/*`, manteniendo cada archivo bajo el límite `max-lines` (`400`) y respetando `react-refresh/only-export-components`.
 
 **Qué no revertir.** No volver a concentrar toda la vista en `TelegramSettingsCard.tsx` ni exportar constantes/hooks desde archivos `.tsx` de UI. Mantener la barra flotante única `TelegramSaveFooter` para cambios sin guardar, la sanitización de tokens enmascarados (`•` / `*`) antes de pruebas en vivo y la actualización reactiva de `defaultChatId` cuando `test` o `send-digest` retornan `migratedToChatId`. Registro del cambio: `CHANGELOG.md` `[0.2.25]`.
+
+## 10. Recepción y Envío Nativo de Stickers Estilo WhatsApp (`MessageMediaBody.tsx`, `ChatComposer.tsx`, `outbound-media.ts`)
+
+**Qué se cambió (2026-11-13).**
+
+- En `outbound-media.ts`: se agregó `sticker` a `OutboundMediaKind` y se definieron sus reglas en `OUTBOUND_MEDIA_RULES` (máx. 500 KB, formatos `webp`, `png`, `jpg`). Se implementó `convertImageToWebpSticker(file)` que rasteriza cualquier imagen adjunta a un Canvas HTML5 cuadrado de 512x512 y la exporta como WebP transparente compatible con WhatsApp Cloud API.
+- En `ChatComposer.tsx` y `OperationalInbox.tsx`: se habilitó el atajo directo en el popover de adjuntos y la conversión automática al subir archivos de tipo sticker.
+- En `MessageMediaBody.tsx`: los mensajes con `type === "sticker"` o `body === "[sticker]"` se renderizan como stickers limpios sin el marco rectangular de foto, con drop-shadow, escalado suave interactivo (`hover:scale-105`), click para abrir en tamaño original y fallback accesible con badge de alerta.
+- En `conversation.ts`: `formatQuotedMessageSnippet` formatea mensajes citados que contengan stickers como `"💟 Sticker"`.
+
+**Por qué.** En el soporte de telecomunicaciones e ISP, los clientes y operadores se comunican ampliamente mediante stickers para confirmar acuerdos o cerrar interacciones de forma empática. Anteriormente, estos mensajes se mostraban como cadenas crudas `[sticker]` o fallaban como imágenes rotas, y la plataforma carecía de soporte para enviarlos.
+
+**Qué no revertir.** No quitar la conversión cliente en `convertImageToWebpSticker`; WhatsApp Cloud API rechaza envíos de stickers que no sean WebP exacto de 512x512. No forzar un fondo rectangular blanco a los stickers en la burbuja. Registro del cambio: `CHANGELOG.md` `[0.2.27]`.
+
+## 11. Detección de Enlaces y Botón Directo para Google Maps (`LinkifiedText.tsx`, `MessageMediaBody.tsx`)
+
+**Qué se cambió (2026-11-13).**
+
+- Creación de `LinkifiedText.tsx`: componente que tokeniza texto plano mediante `URL_REGEX`, convirtiendo enlaces `http://`, `https://` y `www.` en etiquetas `<a>` accesibles y seguras (`rel="noopener noreferrer"`, `target="_blank"`).
+- Detección especializada de Google Maps y Waze (`isGoogleMapsUrl`), reconociendo URLs completas, enlaces acortados (`maps.app.goo.gl`, `goo.gl/maps`) y coordenadas GPS.
+- Si el texto contiene enlaces de mapas, renderiza un botón interactivo _"Abrir ubicación en Google Maps"_ con iconos `MapPin` y `ExternalLink`, permitiendo acceso inmediato sin copiar texto.
+- Integrado universalmente en `MessageMediaBody.tsx` en el cuerpo de texto, respuestas interactivas y subtítulos de imágenes, videos y audios.
+
+**Por qué.** Cuando los suscriptores enviaban su ubicación para revisiones técnicas o instalaciones mediante enlaces de Google Maps o WhatsApp, los asesores debían seleccionar y copiar manualmente URLs largas para pegarlas en otra ventana del navegador.
+
+**Qué no revertir.** No reemplazar `LinkifiedText` con `dangerouslySetInnerHTML` para parsear enlaces (riesgo XSS). Mantener siempre `target="_blank"` y `rel="noopener noreferrer"`. Registro del cambio: `CHANGELOG.md` `[0.2.27]`.
+
+## 12. Pausa Operativa de Cronómetro de SLA en Casos Pendientes y Agendados (`sla-config.ts`, `OperationalInbox.tsx`)
+
+**Qué se cambió (2026-11-13).**
+
+- En `sla-config.ts`: se añadió el estado `"paused"` e indicador booleano `isPaused: true` a `calculateConversationSla`.
+- Se evalúan las siguientes condiciones de pausa estándar ITIL Service Desk:
+  1. La conversación está en estado `"pending"` (esperando respuesta o acción del cliente).
+  2. El caso activo tiene estado `"WAITING_USER"` o `"PAUSED"`.
+  3. El caso tiene un agendamiento técnico o llamada futura (`scheduledAt > Date.now()`).
+- Al estar pausado, `minutesWaiting` se fija en 0, no se contabiliza como incumplido (`isBreached: false`) y muestra la etiqueta _"En espera"_.
+- En `OperationalInbox.tsx`: el filtro de la pestaña _"Desatendidas"_ (`unattended`) y el contador numérico de cola excluyen explícitamente los casos con SLA pausado.
+
+**Por qué.** El reloj de SLA penalizaba injustamente a los asesores cuando un suscriptor no respondía en días o cuando un caso de soporte se agendaba formalmente para una visita técnica en fecha posterior, generando alertas falsas de SLA vencido y distorsionando las estadísticas gerenciales de tiempo de atención.
+
+**Qué no revertir.** No eliminar la verificación `!calculateConversationSla(c, slaConfig).isPaused` en el filtro de casos desatendidos. Registro del cambio: `CHANGELOG.md` `[0.2.27]`.
+
+## 13. Alertas en Tiempo Real de SLA Sin Asignar y Botón 'Atender yo' (`use-realtime.tsx`, `NotificationBell.tsx`, `ChatHeader.tsx`, `OperationalInbox.tsx`)
+
+**Qué se cambió (2026-11-13).**
+
+- En `realtime-event.ts`, `realtime.gateway.ts` y `use-realtime.tsx`: soporte para el evento SSE `UNASSIGNED_SLA_BREACH`, que notifica cuando un caso escalado a cola humana supera el tiempo de espera sin ser atendido.
+- Disparo de sonido de alerta, notificación nativa del navegador (`Notification`) con redirección a `/bandeja?conversationId=` y badge en rojo de alta prioridad en `NotificationBell.tsx` con los minutos de retraso.
+- En `OperationalInbox.tsx`: banner animado persistente en el tope de la bandeja cuando hay casos en espera en la cola humana sin asignar.
+- En `ChatHeader.tsx`: botón _"Atender yo"_ (`onClaim`) con estado visual destacado en ámbar/naranja para que cualquier asesor disponible tome el caso con un clic.
+
+**Por qué.** Casos escalados por fallas críticas de red o solicitudes comerciales quedaban desatendidos en la cola si ningún supervisor los asignaba manualmente, incrementando el tiempo de abandono del cliente.
+
+**Qué no revertir.** No suprimir el control `isConversationHumanUnassigned` que evita alertar sobre casos cerrados o en automatización activa del bot de IA. Registro del cambio: `CHANGELOG.md` `[0.2.27]`.
+
+## 14. Diagnóstico Preciso de Errores de Entrega y Ventana de Atención (`customer-service-window.ts`, `delivery-error.ts`)
+
+**Qué se cambió (2026-11-13).**
+
+- En `customer-service-window.ts`:
+  - Se refinó la función `isWhatsAppSessionWindowError(errorMessage)`. Anteriormente, evaluaba si la cadena contenía simplemente `"template"` o `"plantilla"`. Se restringió para exigir que `"template"` o `"plantilla"` esté acompañado de términos contextuales de expiración o ciclo de vida de sesión (`"24"`, `"window"`, `"ventana"`, `"expire"`, `"expir"`, `"reopen"`, `"reabrir"`, `"re-engage"`).
+- En `delivery-error.ts`:
+  - En `formatDeliveryError(errorMessage)`, se incorporó detección dedicada para errores de tipo `TEMPLATE_REQUIRED` y `"must start with an approved template"`.
+  - Retorna `is24h: false`, indicador corto `"Plantilla requerida"` y detalle descriptivo que aclara la necesidad de iniciar con una plantilla oficial aprobada o revisar la indexación de la conversación en Zernio.
+- En pruebas unitarias:
+  - Adición de suite de validación `delivery-error.test.ts` y ampliación de `customer-service-window.test.ts` cubriendo ambos escenarios.
+
+**Por qué.**
+Al iniciar conversaciones salientes hacia números nuevos o clientes que no han iniciado chat previamente, la API de WhatsApp Cloud rechaza los mensajes de texto libre con el código de error `TEMPLATE_REQUIRED` ("WhatsApp messages to this user must start with an approved template"). Como la lógica anterior consideraba cualquier mención a "template" como el error 131047 (ventana de 24 horas expirada), el asesor recibía una alerta confusa indicando "Han pasado más de 24 horas desde el último mensaje del cliente", lo cual era falso para contactos que nunca habían escrito antes.
+
+**Qué no revertir.**
+No volver a usar coincidencias abiertas sobre la palabra aislada `"template"` o `"plantilla"` en `isWhatsAppSessionWindowError` sin validar la presencia de términos de ventana temporal. No marcar `is24h: true` en errores de `TEMPLATE_REQUIRED`. Registro del cambio: `CHANGELOG.md` `[0.2.27]`.
+
+## 15. Estabilización de Pipeline CI/CD y Limpieza de Dependencias de Auditoría (`delivery-error.test.ts`, `AuditLogView.tsx`)
+
+**Qué se cambió (2026-11-13).**
+
+- En `delivery-error.test.ts`:
+  - Se normalizó el fin de línea (EOF) del archivo de pruebas eliminando un salto de línea adicional que provocaba la falla de la regla `prettier/prettier` en el runner Ubuntu de GitHub Actions (`Delete ⏎`).
+- En `AuditLogView.tsx`:
+  - Se removieron 8 importaciones en desuso (`Lock`, `KeyRound`, `Layers`, `Filter`, `Bot`, `Laptop`, `useMemo`, `auditCategoryLabel`), dejando la vista de bitácora de auditoría sin advertencias de variables huérfanas en ESLint.
+
+**Por qué.**
+El pipeline de integración continua (`deploy.yml`) ejecuta `pnpm lint` con tolerancia cero a errores de formato de Prettier. Un salto de línea extra interrumpió el proceso de despliegue automatizado hacia Coolify. La depuración de imports huérfanos elimina el ruido en las inspecciones de código y asegura consistencia con el estándar de calidad del repositorio.
+
+**Qué no revertir.**
+Mantener la estructura formateada con `prettier --write` y evitar introducir saltos de línea dobles al final de los archivos `.ts` y `.tsx`. Registro del cambio: `CHANGELOG.md` `[0.2.27]`.
+
+## 16. Optimización y Rediseño Compacto del Botón de Sincronización WhatsApp (`ZernioSyncControl.tsx`)
+
+**Qué se cambió (2026-11-16).**
+
+- En `ZernioSyncControl.tsx`:
+  - Se redujo la etiqueta por defecto de `"Sincronizar Mensajes Anteriores de WhatsApp"` (43 caracteres) a `"Sincronizar WhatsApp"` en pantallas medianas/grandes y `"Sinc. WhatsApp"` en pantallas pequeñas (`sm:hidden`).
+  - Se disminuyó la escala del botón a píldora compacta: `px-2.5 py-1 text-[11px] font-semibold rounded-full shrink-0`, alineándose simétricamente con el botón contiguo de _Alertas SLA_ (`px-2.5 py-1 rounded-full text-[11px] font-bold`).
+  - Se compactaron los estados dinámicos de ejecución (`isRunning`), finalización con badge de mensajes importados (`isCompleted`) y fallo con botón de reintento (`isFailed`) a la misma escala de píldora para preservar el balance visual de la barra de filtros en `OperationalInbox.tsx`.
+  - Se actualizaron las pruebas unitarias en `ZernioSyncControl.test.tsx` garantizando 100% de cobertura y validación sin regresiones.
+
+**Por qué.**
+El botón previo consumía más de 330 px en horizontal y duplicaba el ancho de los selectores de Área y Agente, desbordando los controles de filtro de la bandeja operativa en resoluciones comunes de pantallas de laptop y monitores de asesores.
+
+**Qué no revertir.**
+No volver a colocar texto sobredimensionado de más de 30 caracteres en la barra de herramientas superior de la bandeja. Mantener la clase `shrink-0` y el formato píldora (`rounded-full`) para coherencia con los badges del sistema. Registro del cambio: `CHANGELOG.md` `[0.2.28]`.
+
+## 17. Filtro Estricto de Turno Activo y Multidepartamento en Transferencia de Casos (`CasePanel.tsx`, `audit-event.ts`, `AuditLogView.tsx`)
+
+**Qué se cambió (2026-11-16).**
+
+- En `CasePanel.tsx`:
+  - Se añadió la verificación obligatoria `autoAssignEnabled === true` en las opciones de transferencia manual de casos, excluyendo asesores que se encuentren con el turno cerrado (Switch OFF).
+  - Soporte integral de multidepartamento: se valida la pertenencia tanto por `primaryDepartmentId` como por `departmentIds`, además de confirmar que el departamento objetivo esté contenido en `activeDepartmentIds` si el agente tiene turnos departamentales asignados.
+  - Limpieza de dependencias y ESLint: se unificaron las importaciones desde `@/modules/cases/domain/case` y se eliminaron identificadores y variables huérfanas (`Calendar`, `HelpCircle`, `isSupportCase` en `CustomerInfoCard`).
+- En `audit-event.ts` y `AuditLogView.tsx`:
+  - Se adaptó `auditActionLabel` para leer el estado del switch desde `metadata` (`metadata.switch` / `metadata.currentAutoAssign`), mostrando descripciones claras de `"Turno activado"` y `"Turno cerrado"`.
+  - Se incorporaron micro-badges gráficos de estado (`ON` en verde esmeralda y `OFF` en ámbar) en la bitácora de auditoría.
+  - Se corrigió el descuadre visual entre los encabezados `<th>` y los registros `<td>` reestructurando la tabla con maquetación semántica nativa (celda individual por columna en lugar de un contenedor flexbox dentro de un único `colSpan={7}`), fijando anchos proporcionales (`min-w-[950px]`, `min-w-[220px]` para Acción) para que los títulos y las acciones calcen perfectamente sin desplazamientos.
+- En pruebas unitarias:
+  - Adición de suite de validación en `CasePanel.test.tsx` verificando el filtrado por turno abierto y departamento.
+
+**Por qué.**
+Evita que un caso sea transferido por error a un asesor que no se encuentra laborando o que pertenece a otra área técnica, previniendo el abandono involuntario de clientes escalados. Asimismo, elimina el descuadre visual en la bitácora de auditoría asegurando que cada columna de datos se alinee verticalmente con su título de cabecera.
+
+**Qué no revertir.**
+No remover el filtro `if (!a.autoAssignEnabled) return false;` en el `<select>` de agentes de `CasePanel.tsx`. No volver a usar un único `<td colSpan={7}><div className="flex justify-between">` en `AuditLogView.tsx`. Registro del cambio: `CHANGELOG.md` `[0.2.28]`.
+
+## 18. Normalización Forense de Rangos de Fecha y Resiliencia en Auditoría (`AuditLogView.tsx`, `audit-event.ts`, `AuditLogView.test.tsx`)
+
+**Qué se cambió (2026-11-16).**
+
+- En `src/modules/audit/domain/audit-event.ts`:
+  - Se implementaron las funciones utilitarias `toIsoStart(dateYmd)` (medianoche local `00:00:00.000` en ISO-8601 UTC) y `toIsoEnd(dateYmd)` (final del día local `23:59:59.999` en ISO-8601 UTC).
+  - Se incorporó el normalizador de dominio `resolveAuditDateRange(fromYmd, toYmd)`. Si el usuario ingresa solo `from`, se resuelve `to` al final del día actual (o del día seleccionado si es fecha futura); si ingresa solo `to`, se fija `from` en el inicio de época (`1970-01-01T00:00:00.000Z`). De esta manera, el backend nunca recibe valores `undefined` o formatos incompatibles que desaten excepciones `RangeError: Invalid time value` o `HTTP 500: Error interno inesperado`.
+- En `src/modules/audit/ui/AuditLogView.tsx`:
+  - **Desacoplamiento de `useEffect`**: Se removieron `fromDate` y `toDate` de las dependencias de `useEffect`. Los cambios en los inputs de fecha no disparan llamadas inmediatas a la API antes de que el usuario haya terminado de definir el rango. El filtrado por fecha se activa explícitamente mediante el botón `[ FILTRAR ]` o presionando la tecla Enter en el formulario.
+  - **Validación Lógica de Rango**: Se añadió verificación previa que valida que `fromDate <= toDate`. Si el rango es inconsistente, se notifica al usuario con un toast de error descriptivo (`"La fecha 'Desde' no puede ser posterior a 'Hasta'"`) y se aborta la consulta a la red.
+  - **Aislamiento con `Promise.allSettled`**: Se sustituyó `Promise.all` por `Promise.allSettled` para cargar concurrentemente los eventos y las métricas KPI (`auditApi.getStats`). Un eventual fallo en el endpoint de estadísticas no interrumpe ni bloquea la renderización de la tabla de eventos de auditoría.
+  - **Visualización Explícita de Fecha Calendario (`DD/MM/AAAA`)**: La celda de la columna _Fecha y Hora_ se rediseñó para mostrar la fecha de calendario exacta en formato numérico (`DD/MM/AAAA`, ej. `02/11/2026`) en la primera línea en negrita, seguida de la hora exacta y delta relativo (`10:39:40 · 14d`) en la segunda línea, eliminando la ambigüedad de mostrar únicamente "14d" o "1m". Adicionalmente, se incluyó el atributo `title` nativo con la marca de tiempo completa al pasar el cursor y se agregó la fecha exacta en el panel de detalle expandido.
+  - **Botón de Limpieza Rápida**: Se agregó un botón interactivo `[ Limpiar ]` con icono `X` que se muestra únicamente cuando hay al menos una fecha seleccionada. Al hacer clic, restablece los campos y ejecuta una consulta limpia sin fechas de forma inmediata.
+- En pruebas unitarias:
+  - Adición de 6 tests de dominio en `audit-event.test.ts` que validan `toIsoStart`, `toIsoEnd` y `resolveAuditDateRange`.
+  - Creación de la suite `AuditLogView.test.tsx` con 5 pruebas unitarias verificando el renderizado de filtros, la ausencia de peticiones tempranas en cambios de fecha, la conversión a ISO al enviar, la validación `Desde <= Hasta`, y la limpieza reactiva de filtros.
+
+**Por qué.**
+Previene que seleccionar una fecha en `Desde:` sin haber seleccionado aún `Hasta:` provoque un error fatal HTTP 500 (`Error interno inesperado`) en pantalla. Asegura que los rangos enviados hacia el backend cumplan estrictamente la especificación ISO-8601 con límites de hora bien formados, proporcionando una experiencia de consulta forense estable y controlada.
+
+**Qué no revertir.**
+No volver a colocar `fromDate` ni `toDate` como dependencias del `useEffect` de carga inicial en `AuditLogView.tsx`. Mantener la llamada a `resolveAuditDateRange` antes de enviar parámetros a `auditApi.listEvents` y `auditApi.getStats`. Registro del cambio: `CHANGELOG.md` `[0.2.28]`.
+
+## 19. Migración a Resolución Nativa de Rutas TypeScript en Vite (`vite.config.ts`, `vitest.config.ts`, `package.json`)
+
+**Qué se cambió (2026-11-18).**
+
+- En `vite.config.ts` y `vitest.config.ts`:
+  - Se eliminó la importación y uso del plugin externo `vite-tsconfig-paths`.
+  - Se activó la opción nativa `resolve: { tsconfigPaths: true }`.
+  - Se desinstaló la dependencia `vite-tsconfig-paths` de `devDependencies` en `package.json`.
+- En `CasePanel.tsx` y `OperationalInbox.tsx`:
+  - Se desestructuraron y propagaron las propiedades `currentUserDepartmentId` y `currentDepartmentIds` para evaluar correctamente la pertenencia departamental del usuario en la transferencia de casos.
+  - Se actualizó `CasePanel.test.tsx` con el mock de `useSession` y la validación de visibilidad de agentes según pertenencia de área.
+
+**Por qué.**
+Vite 6+ / 8+ soporta la resolución de alias y rutas de `tsconfig.json` de forma nativa e integrada en su núcleo. Retirar el plugin externo previene avisos de deprecación en la consola (`The plugin "vite-tsconfig-paths" is detected...`) y aligera la cadena de compilación.
+
+**Qué no revertir.**
+Mantener `resolve.tsconfigPaths: true` en `vite.config.ts` y `vitest.config.ts`. No reinstalar `vite-tsconfig-paths`. Registro del cambio: `CHANGELOG.md` `[0.2.29]`.
+
+## 20. Diagnóstico y Corrección de Políticas CORS y Depuración de ESLint (`cors.middleware.ts`, `use-operational-inbox.ts`, `CaseSummaryDialog.tsx`, `CompleteCaseModal.tsx`, `CampaignLaunchModal.tsx`)
+
+**Qué se cambió (2026-11-18).**
+
+- En `internal_sys_comunication_backend/src/shared/http/middlewares/cors.middleware.ts`:
+  - Se corrigió el middleware de CORS para asegurar que en solicitudes con `credentials: 'include'` y preflights `OPTIONS`, se refleje de manera reactiva el `Origin` entrante (`req.header("origin")` o `req.headers.origin`) fijando el encabezado mandatorio `Access-Control-Allow-Credentials: true`.
+  - Se autorizaron los encabezados requeridos para el transporte de cookies y autorización (`Content-Type, Authorization, x-agent-id, x-correlation-id, Cookie, Set-Cookie`) y se fijó `Access-Control-Max-Age: 86400` para reducir preflights redundantes.
+- En `internal_sys_comunication_frontend`:
+  - `use-operational-inbox.ts`: Se removió el tipo huerfano `AutomationStateDto` y se agregaron las dependencias `session?.role` y `session?.departmentIds` a las dependencias de `useCallback` en `reload`.
+  - `CompleteCaseModal.tsx`: Se depuraron importaciones de iconos `UserX` y `AlertCircle` no utilizados.
+  - `CaseSummaryDialog.tsx`: Se unificó la importación duplicada de `@/modules/cases/domain/case`.
+  - `conversation.test.ts`: Se retiró `normalizeSearchQuery` de las importaciones de Vitest.
+  - `CampaignLaunchModal.tsx`: Se combinaron las importaciones duplicadas de `../domain/template` y se renombró el estado sin lectura a `_csvContent`.
+
+**Por qué.**
+Evita el bloqueo de CORS al autenticarse o consultar departamentos desde el frontend hacia el backend cuando se usan cookies de sesión httpOnly (`credentials: 'include'`). Asimismo, garantiza cumplimiento estricto de reglas de calidad de código de ESLint con 0 errores y 0 fallos de tipado en TypeScript.
+
+**Qué no revertir.**
+No condicionar `Access-Control-Allow-Credentials` a un set incompleto en peticiones preflight válidas en entornos de desarrollo local. Registro del cambio: `CHANGELOG.md` `[0.2.31]`.

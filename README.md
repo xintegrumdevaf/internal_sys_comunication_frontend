@@ -127,6 +127,42 @@ VITE_SENTRY_DSN=
   - Declared strict typed models (`ContractDto`, `ExtendedContractCardItem`, `DiagnosticHistoryEntry`).
   - Achieved 100% clean check: 0 ESLint warnings/errors, 0 TypeScript compilation errors, and 355/355 Vitest tests passing.
 
+### 7. WhatsApp Stickers, Clickable Maps & Real-Time SLA Watchdog (2026-11-13)
+
+- **El Daño (Damage)**:
+  - Stickers received from WhatsApp appeared as raw text `[sticker]` or broken image placeholders, and agents were unable to reply with stickers.
+  - Locations and Google Maps URLs shared by customers appeared as flat unclickable text, forcing agents to manually copy and paste coordinates.
+  - SLA timers continued ticking against operators while waiting for subscriber answers or for cases with technical visits scheduled days in advance.
+  - Escalated cases left in unassigned queues suffered severe delays when agents were working in other views.
+- **El Porqué (Root Cause)**:
+  - Lack of WebP sticker conversion and specialized media presentation components.
+  - Absence of text linkification and geographic URL regex parsers.
+  - SLA computation lacked ITIL paused states (`WAITING_USER`, `pending`, `scheduledAt > now`).
+  - Frontend lacked real-time SSE handlers for unassigned queue delays.
+- **La Solución (Fix)**:
+  - Built `convertImageToWebpSticker` (512x512 transparent WebP converter) and native sticker viewport in `MessageMediaBody.tsx`.
+  - Built `LinkifiedText.tsx` with automated Google Maps/Waze detection and interactive _"Abrir ubicación en Google Maps"_ button.
+  - Implemented automatic SLA pausing in `sla-config.ts` and excluded paused cases from the unattended queue count.
+  - Integrated `UNASSIGNED_SLA_BREACH` event in `use-realtime.tsx` with browser notifications, audio chime, top alert banner, and direct _"Atender yo"_ claim button in `ChatHeader.tsx`.
+
+### 8. Precise WhatsApp Delivery Diagnostics & Template Required Handling (2026-11-13)
+
+- **El Daño (Damage)**: Outbound messages to new phone numbers or unindexed chats failed with `TEMPLATE_REQUIRED`, but the UI erroneously displayed "Ventana 24h cerrada (Han pasado más de 24 horas...)", misleading support agents into believing a previous conversation had timed out.
+- **El Porqué (Root Cause)**: `isWhatsAppSessionWindowError` matched the loose substrings `"template"` and `"plantilla"`, incorrectly classifying initial HSM template requirements as expired 24h customer service sessions.
+- **La Solución (Fix)**:
+  - Constrained `customer-service-window.ts` so that `"template"` / `"plantilla"` only triggers a 24h window error when combined with window expiration keywords (`24`, `window`/`ventana`, `expire`/`expir`, `reopen`/`reabrir`, `re-engage`).
+  - Added dedicated parser in `delivery-error.ts` for `TEMPLATE_REQUIRED` and `"must start with an approved template"`, displaying `is24h: false`, badge `"Plantilla requerida"`, and an actionable explanation.
+  - Implemented unit tests in `customer-service-window.test.ts` and `delivery-error.test.ts` to prevent regressions.
+
+### 9. CI/CD Prettier Normalization & Audit Tree Cleanup (2026-11-13)
+
+- **El Daño (Damage)**: GitHub Actions CI/CD runner halted deployment during `test-and-lint` job due to a single redundant EOF newline in `delivery-error.test.ts` (`Delete ⏎`), alongside multiple unused import warnings in `AuditLogView.tsx`.
+- **El Porqué (Root Cause)**: `eslint-plugin-prettier` treats EOF newline mismatches as fatal errors under `--max-warnings 0`, failing the PR and preventing Coolify automated webhooks from triggering.
+- **La Solución (Fix)**:
+  - Formatted `delivery-error.test.ts` ensuring clean single trailing newline EOF.
+  - Removed 8 unused icons and utilities in `AuditLogView.tsx` (`Lock`, `KeyRound`, `Layers`, `Filter`, `Bot`, `Laptop`, `useMemo`, `auditCategoryLabel`).
+  - Restored 100% green status across `npm run lint` and `npm run typecheck`.
+
 ---
 
 ## 5. Development & Testing Commands
