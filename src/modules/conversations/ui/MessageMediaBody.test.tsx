@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { describe, expect, it, afterEach } from "vitest";
+import { render, screen, cleanup } from "@testing-library/react";
+
+afterEach(() => {
+  cleanup();
+});
 import { MessageMediaBody, isMediaPlaceholder } from "./MessageMediaBody";
 import type { MessageDto } from "../domain/conversation";
 
@@ -158,5 +162,34 @@ describe("MessageMediaBody - Sticker", () => {
     const img = container.querySelector("img");
     expect(img).toBeInTheDocument();
     expect(img?.getAttribute("src")).toContain("/api/media/stk_999");
+  });
+});
+
+describe("MessageMediaBody - Elemento no disponible en bandeja (WhatsApp Web)", () => {
+  it("renderiza burbuja de aviso clara sin mencionar herramientas internas cuando type === 'unsupported'", () => {
+    const msg = createMockMessage({
+      type: "unsupported",
+      body: "[unsupported]",
+      caption:
+        "Mensaje temporalmente no sincronizado entre el teléfono y la plataforma (revisar en WhatsApp Web o celular)",
+    });
+
+    render(<MessageMediaBody message={msg} />);
+    expect(screen.getByText("Elemento disponible solo en WhatsApp")).toBeInTheDocument();
+    expect(screen.getByText(/no pudo mostrarse en esta bandeja/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/WhatsApp Web/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText(/\[unsupported\]/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/zernio/i)).not.toBeInTheDocument();
+  });
+
+  it("renderiza la misma burbuja elegante si llega un registro histórico con texto '[Unsupported message]'", () => {
+    const msg = createMockMessage({
+      type: "text",
+      body: "[Unsupported message]",
+    });
+
+    render(<MessageMediaBody message={msg} />);
+    expect(screen.getByText("Elemento disponible solo en WhatsApp")).toBeInTheDocument();
+    expect(screen.queryByText("[Unsupported message]")).not.toBeInTheDocument();
   });
 });

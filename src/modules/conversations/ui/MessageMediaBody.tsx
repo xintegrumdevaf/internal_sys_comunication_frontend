@@ -3,7 +3,7 @@ export function isMediaPlaceholder(text?: string | null): boolean {
   if (!text) return false;
   const t = text.trim().toLowerCase();
   return (
-    /^\[?(image|imagen|photo|foto|audio|voice note|nota de voz|video|document|documento|archivo|file|sticker)\]?$/i.test(
+    /^\[?(image|imagen|photo|foto|audio|voice note|nota de voz|video|document|documento|archivo|file|sticker|unsupported|unsupported message)\]?$/i.test(
       t,
     ) ||
     t.startsWith("[audio/") ||
@@ -21,6 +21,7 @@ import {
   MapPin,
   Navigation,
   Reply,
+  Smartphone,
   Smile,
   Video as VideoIcon,
 } from "lucide-react";
@@ -108,6 +109,41 @@ export function MessageMediaBody({
   const rawCaption = caption || (bodyText && bodyText !== message.filename ? bodyText : "");
   const displayCaption = isMediaPlaceholder(rawCaption) ? "" : rawCaption;
   const isOutgoing = message.author !== "customer";
+
+  const isUnsupportedMedia =
+    message.type === "unsupported" ||
+    bodyText.toLowerCase() === "[unsupported]" ||
+    bodyText.toLowerCase() === "[unsupported message]";
+
+  if (isUnsupportedMedia) {
+    const cleanNote = displayCaption
+      ? displayCaption.replace(/\bzernio\b/gi, "la plataforma").trim()
+      : "";
+    return (
+      <div
+        role="note"
+        className="flex items-start gap-2.5 px-3 py-2.5 rounded-xl border border-amber-500/35 bg-amber-500/10 text-amber-950 dark:text-amber-100 max-w-sm"
+      >
+        <div className="size-7 rounded-lg bg-amber-500/20 text-amber-600 dark:text-amber-300 grid place-items-center shrink-0 mt-0.5">
+          <Smartphone className="size-4" />
+        </div>
+        <div className="min-w-0 space-y-0.5">
+          <p className="text-xs font-bold leading-snug text-amber-900 dark:text-amber-200">
+            Elemento disponible solo en WhatsApp
+          </p>
+          <p className="text-[11px] leading-relaxed text-amber-800/90 dark:text-amber-200/85">
+            Este mensaje no pudo mostrarse en esta bandeja. Por favor revísalo directamente en{" "}
+            <span className="font-semibold">WhatsApp Web</span> o en el teléfono vinculado.
+          </p>
+          {cleanNote && (
+            <p className="text-[10px] text-amber-700/80 dark:text-amber-300/75 pt-0.5 italic">
+              {cleanNote}
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   // Vista de Sticker estilo WhatsApp
   if (isSticker) {

@@ -1,6 +1,5 @@
 import { ExternalLink, MapPin } from "lucide-react";
 
-// eslint-disable-next-line react-refresh/only-export-components
 export const URL_REGEX = /(https?:\/\/[^\s<]+[^<.,:;"')\]\s]|(?:www\.)[^\s<]+[^<.,:;"')\]\s])/gi;
 
 // eslint-disable-next-line react-refresh/only-export-components

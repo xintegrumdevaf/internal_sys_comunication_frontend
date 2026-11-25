@@ -6,7 +6,15 @@ export type ConversationStatus = "open" | "pending" | "resolved" | "closed";
 export type MessageAuthor = "customer" | "ai" | "agent" | "system";
 export type MessageDirection = "inbound" | "outbound";
 export type MessageType =
-  "text" | "audio" | "image" | "video" | "document" | "file" | "location" | "sticker";
+  | "text"
+  | "audio"
+  | "image"
+  | "video"
+  | "document"
+  | "file"
+  | "location"
+  | "sticker"
+  | "unsupported";
 
 export type MessagePreviewDto = {
   body: string;
@@ -247,6 +255,13 @@ export function formatQuotedMessageSnippet(quoted?: QuotedMessageDto | MessageDt
   if (type === "document" || type === "file") return caption ? `📄 ${caption}` : "📄 Documento";
   if (type === "location") return "📍 Ubicación";
   if (type === "sticker" || body === "[sticker]") return "💟 Sticker";
+  if (
+    type === "unsupported" ||
+    body?.toLowerCase() === "[unsupported]" ||
+    body?.toLowerCase() === "[unsupported message]"
+  ) {
+    return "📲 Elemento visible en WhatsApp Web";
+  }
   return body || caption || "Mensaje";
 }
 
@@ -322,6 +337,15 @@ export function formatMessagePreviewText(preview: MessagePreviewDto | null | und
   // 5. Sticker
   if (type === "sticker" || /^\[?(sticker)\]?$/i.test(rawBody)) {
     return "💟 Sticker";
+  }
+
+  // 5b. Mensaje o adjunto no descargable aquí (revisar en WhatsApp Web o teléfono)
+  if (
+    type === "unsupported" ||
+    rawBody.toLowerCase() === "[unsupported]" ||
+    rawBody.toLowerCase() === "[unsupported message]"
+  ) {
+    return "📲 Elemento visible en WhatsApp Web";
   }
 
   // 6. Ubicación

@@ -137,6 +137,21 @@ export function describeHumanHandling(params: {
     };
   }
 
+  if (upper.includes("MEDIA_UNAVAILABLE")) {
+    return {
+      category: "unsupported",
+      badgeLabel: agent
+        ? `${agent} · Adjunto en WhatsApp`
+        : isWaitingQueue
+          ? "En cola · Adjunto en WhatsApp"
+          : "Adjunto en WhatsApp",
+      reasonLabel: "Imagen o archivo visible solo en WhatsApp Web",
+      detail: `El cliente envió una imagen o archivo que no se pudo mostrar automáticamente en esta bandeja. Revísalo en WhatsApp Web o en el teléfono vinculado.${queueSuffix}`,
+      tone: "warning",
+      isWaitingQueue,
+    };
+  }
+
   if (upper.includes("UNSUPPORTED")) {
     return {
       category: "unsupported",

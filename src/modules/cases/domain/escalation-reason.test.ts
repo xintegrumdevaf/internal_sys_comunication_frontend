@@ -85,4 +85,18 @@ describe("describeHumanHandling", () => {
     expect(stuckRes.badgeLabel).toBe("En cola · Atasco IA");
     expect(stuckRes.isWaitingQueue).toBe(true);
   });
+
+  it("describe claramente casos derivados por adjunto visible solo en WhatsApp Web", () => {
+    const res = describeHumanHandling({
+      status: "ESCALATED",
+      assignedAgentName: null,
+      disabledReason: "MEDIA_UNAVAILABLE:Cliente envió imagen visible solo en WhatsApp Web",
+    });
+
+    expect(res.category).toBe("unsupported");
+    expect(res.tone).toBe("warning");
+    expect(res.badgeLabel).toBe("En cola · Adjunto en WhatsApp");
+    expect(res.reasonLabel).toContain("WhatsApp Web");
+    expect(res.detail).toContain("teléfono vinculado");
+  });
 });

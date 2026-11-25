@@ -1,5 +1,5 @@
 import React from "react";
-import { Camera, FileText, MapPin, Mic, Smile, Video as VideoIcon } from "lucide-react";
+import { Camera, FileText, MapPin, Mic, Smartphone, Smile, Video as VideoIcon } from "lucide-react";
 import type { MessagePreviewDto } from "@/modules/conversations/domain/conversation";
 
 /**
@@ -105,6 +105,20 @@ export function renderLastMessagePreview(
       <span className="inline-flex items-center gap-1 truncate text-foreground/85 dark:text-foreground/90">
         <Smile className="size-3.5 text-pink-500 dark:text-pink-400 shrink-0" />
         <span>Sticker</span>
+      </span>
+    );
+  }
+
+  // 5b. Mensaje o adjunto visible solo en WhatsApp Web / dispositivo principal
+  if (
+    type === "unsupported" ||
+    rawBody.toLowerCase() === "[unsupported]" ||
+    rawBody.toLowerCase() === "[unsupported message]"
+  ) {
+    return (
+      <span className="inline-flex items-center gap-1 truncate text-amber-700 dark:text-amber-300 font-medium">
+        <Smartphone className="size-3.5 text-amber-500 shrink-0" />
+        <span className="truncate">Revisar en WhatsApp Web</span>
       </span>
     );
   }

@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added & Changed
+- **Visualización amigable de mensajes `unsupported` y motivo de escalación `MEDIA_UNAVAILABLE` (`conversation.ts`, `MessageMediaBody.tsx`, `message-preview-format.tsx`, `escalation-reason.ts`)**:
+  - Se renderiza un aviso visual diferenciado (`"Elemento disponible solo en WhatsApp"`) para mensajes `type: "unsupported"` (y placeholders heredados `"Unsupported message"`), indicando al operador que revise WhatsApp Web o el dispositivo vinculado sin exponer detalles técnicos ni de proveedores internos.
+  - Se unificaron las vistas previas de bandeja y respuestas citadas (`"Revisar en WhatsApp Web"` / `"📲 Elemento visible en WhatsApp Web"`).
+  - Se incorporó el motivo `MEDIA_UNAVAILABLE` en el descriptor de atención humana (`describeHumanHandling`) con etiqueta clara y cobertura de pruebas unitarias.
 - **Analíticas Gerenciales, Comparativa por Área y Vista Previa Dinámica de Excel (`AnalyticsDashboard.tsx`, `DepartmentsComparisonCard.tsx`, `AttendedCasesTable.tsx`, `AttendedCustomersTable.tsx`, `AnalyticsExportModal.tsx`, `AnalyticsExcelPreviewPanel.tsx`)**:
   - Rediseñado el tablero `/analiticas` en tres pestañas (*Resumen Gerencial*, *Detalle de Casos Atendidos* y *Clientes Atendidos*) con filtro por departamento, comparativa entre áreas, métricas multi-agente (`Intervenidos`, `Resueltos`, `Transferidos`, `Clientes Únicos`, `Último Caso`), cajón de casos recientes por asesor (`AgentRecentCasesDrawer.tsx`) y etiquetas en español comprensibles para gerencia (`analytics-translations.ts`).
   - Implementado modal de exportación a Excel (`AnalyticsExportModal.tsx`) con selector de departamento, agente, presets (*Solo Ejecutivo* / *Reporte Completo*), estimador de volumen y panel lateral derecho lado a lado (`AnalyticsExcelPreviewPanel.tsx`) que actualiza las pestañas (`1. Resumen Ejecutivo`, `2. Rendimiento Asesores`, `3. Detalle de Casos`, `4. Clientes Atendidos`) en vivo con datos reales desde la API.
