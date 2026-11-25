@@ -128,7 +128,7 @@ export interface TestNetworkConnectionResult {
 }
 
 export type TelegramTopicCategory =
-  "SLA" | "INFRASTRUCTURE" | "DIGEST" | "QUEUE" | "QUALITY" | "GENERAL";
+  "SLA" | "INFRASTRUCTURE" | "DIGEST" | "QUEUE" | "QUALITY" | "DRIVE_SYNC" | "GENERAL";
 
 export interface TelegramTopicConfig {
   id: string;
@@ -151,6 +151,54 @@ export interface TelegramAlertRuleConfig {
   description: string;
 }
 
+export interface DriveMonitoredFileConfig {
+  key: string;
+  label: string;
+  expectedFileName: string;
+  expectedSheetName?: string | null;
+  fileId?: string | null;
+  staleThresholdHours?: number | null;
+  enabled: boolean;
+}
+
+export interface TelegramDriveMonitorSettings {
+  enabled: boolean;
+  staleThresholdHours: number;
+  notifyOnModification: boolean;
+  notifyOnStale: boolean;
+  files: DriveMonitoredFileConfig[];
+}
+
+export interface DriveFileSyncStatusItem {
+  fileKey: string;
+  label: string;
+  expectedFileName: string;
+  expectedSheetName?: string | null;
+  enabled: boolean;
+  thresholdHours: number;
+  fileId: string | null;
+  fileName: string;
+  lastModifiedTime: string | null;
+  formattedModifiedTime: string | null;
+  previousModifiedTime: string | null;
+  lastModifiedBy: string | null;
+  lastModifiedByEmail: string | null;
+  webViewLink: string | null;
+  version: string | null;
+  lastReportedAt: string | null;
+  elapsedHours: number | null;
+  elapsedLabel?: string | null;
+  isStale: boolean;
+}
+
+export interface DriveFileSyncStatusResponse {
+  enabled: boolean;
+  staleThresholdHours: number;
+  updatedAt: string | null;
+  timeZone: string;
+  files: DriveFileSyncStatusItem[];
+}
+
 export interface TelegramSettings {
   enabled: boolean;
   botToken: string;
@@ -170,11 +218,12 @@ export interface TelegramSettings {
   webhookSecret?: string;
   commandsEnabled: boolean;
   aiCopilotEnabled: boolean;
+  driveMonitor?: TelegramDriveMonitorSettings;
   frontendUrl?: string;
 }
 
 export interface TestTelegramAlertInput {
-  category: TelegramAlertRuleCategory;
+  category: TelegramAlertRuleCategory | "DRIVE_SYNC";
   chatId?: string;
   botToken?: string;
   messageThreadId?: number;

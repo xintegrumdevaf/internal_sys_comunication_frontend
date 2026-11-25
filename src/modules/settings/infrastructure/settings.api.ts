@@ -17,6 +17,7 @@ import type {
   TestTelegramAlertInput,
   TestTelegramTopicInput,
   TestTelegramMessageResult,
+  DriveFileSyncStatusResponse,
 } from "../domain/settings.types";
 
 function unwrap<T>(response: unknown): T {
@@ -402,5 +403,15 @@ export const settingsApi = {
       payload ?? {},
     );
     return unwrap<DetectTelegramChatsResult>(res);
+  },
+
+  /**
+   * Consulta el estado en vivo de modificación de archivos en Google Drive reportados por n8n.
+   */
+  getTelegramDriveFilesStatus: async (): Promise<DriveFileSyncStatusResponse> => {
+    const res = await apiGet<DriveFileSyncStatusResponse | { data: DriveFileSyncStatusResponse }>(
+      "/api/admin/settings/telegram/drive-files",
+    );
+    return unwrap<DriveFileSyncStatusResponse>(res);
   },
 };

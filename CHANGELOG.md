@@ -5,6 +5,9 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added & Changed
+- **Monitor de archivos en Google Drive dentro de Configuración → Telegram (`TelegramDriveMonitorSection.tsx`, `TelegramSettingsCard.tsx`, `TelegramTopicsSection.tsx`, `use-telegram-settings.ts`, `settings.api.ts`, `settings.types.ts`, `telegram-settings.defaults.ts`)**:
+  - Agregada la sección interactiva *Monitor de Archivos en Google Drive (n8n)* para supervisar `CONTRATOS` (`ReporteContratos`) y `CARTERA`.
+  - Permite habilitar/pausar el monitor, activar notificaciones inmediatas ante ediciones, configurar el temporizador en horas (global y por archivo), editar nombres esperados en Drive, simular una alerta `DRIVE_SYNC` y consultar en vivo cuándo se modificó cada archivo (en días/horas/minutos), quién lo editó y abrir el enlace en Drive.
 - **Consulta abierta de historial (`Resueltas`/`Cerradas`/`Todas las áreas`) y búsqueda con debounce en Contactos (`inbox-department-scope.ts`, `OperationalInbox.tsx`, `ContactsManagementView.tsx`)**:
   - Habilitado el filtro `"Todas las áreas"` y consulta de conversaciones `Resueltas`, `Cerradas` y búsqueda global para agentes estándar (manteniendo por defecto su departamento solo en las colas activas, respetando el acceso por área compartida/restringida).
   - Agregada búsqueda automática con debounce (`350 ms`) en `/contactos` (con envío inmediato con Enter, spinner de carga y botón `X` para limpiar), junto con columna `Acciones` fija (`sticky right-0`) y columnas responsivas para evitar cortes horizontales.

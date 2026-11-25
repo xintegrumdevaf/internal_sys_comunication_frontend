@@ -9,6 +9,7 @@ import { TelegramOnboardingGuide } from "./telegram/TelegramOnboardingGuide";
 import { TelegramSaveFooter } from "./telegram/TelegramSaveFooter";
 import { TelegramSentinelRulesSection } from "./telegram/TelegramSentinelRulesSection";
 import { TelegramTopicsSection } from "./telegram/TelegramTopicsSection";
+import { TelegramDriveMonitorSection } from "./telegram/TelegramDriveMonitorSection";
 
 export function TelegramSettingsCard() {
   const vm = useTelegramSettings();
@@ -104,6 +105,18 @@ export function TelegramSettingsCard() {
           onResetRules={vm.handleResetRules}
           onCheckAlertsNow={vm.handleCheckAlertsNow}
           onTestAlert={vm.handleTestAlert}
+        />
+
+        <TelegramDriveMonitorSection
+          driveMonitor={settings.driveMonitor}
+          driveStatus={vm.driveStatus}
+          loadingDriveStatus={vm.loadingDriveStatus}
+          defaultChatId={settings.defaultChatId}
+          testingAlertCategory={vm.testingAlertCategory}
+          onUpdateDriveMonitor={vm.handleUpdateDriveMonitor}
+          onUpdateDriveFile={vm.handleUpdateDriveFile}
+          onRefreshStatus={() => void vm.refreshDriveStatus()}
+          onTestDriveAlert={() => void vm.handleTestAlert("DRIVE_SYNC")}
         />
 
         <TelegramCopilotWebhookSection

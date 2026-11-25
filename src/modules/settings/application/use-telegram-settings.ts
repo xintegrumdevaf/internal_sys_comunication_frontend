@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import type {
+  DriveFileSyncStatusResponse,
+  DriveMonitoredFileConfig,
   TelegramAlertRuleConfig,
+  TelegramDriveMonitorSettings,
   TelegramSettings,
   TelegramTopicConfig,
   TestTelegramResult,
@@ -10,6 +13,7 @@ import {
   buildNewTelegramAlertRule,
   buildNewTelegramTopic,
   DEFAULT_TELEGRAM_ALERT_RULES,
+  DEFAULT_TELEGRAM_DRIVE_MONITOR,
   DEFAULT_TELEGRAM_SETTINGS,
   DEFAULT_TELEGRAM_TOPICS,
   extractCleanBotToken,
@@ -35,10 +39,28 @@ export function useTelegramSettings() {
   const [detectingChat, setDetectingChat] = useState(false);
   const [testingTopicId, setTestingTopicId] = useState<string | null>(null);
   const [testingAlertCategory, setTestingAlertCategory] = useState<string | null>(null);
+  const [driveStatus, setDriveStatus] = useState<DriveFileSyncStatusResponse | null>(null);
+  const [loadingDriveStatus, setLoadingDriveStatus] = useState(false);
 
   useEffect(() => {
     void loadSettings();
+    void loadDriveStatus();
   }, []);
+
+  const loadDriveStatus = async () => {
+    if (typeof settingsApi.getTelegramDriveFilesStatus !== "function") {
+      return;
+    }
+    setLoadingDriveStatus(true);
+    try {
+      const status = await settingsApi.getTelegramDriveFilesStatus();
+      setDriveStatus(status);
+    } catch {
+      // Silencioso en carga inicial para no interrumpir la vista principal de Telegram
+    } finally {
+      setLoadingDriveStatus(false);
+    }
+  };
 
   const loadSettings = async () => {
     setLoading(true);
@@ -127,6 +149,7 @@ export function useTelegramSettings() {
       setSettings(normalized);
       setSavedSettings(normalized);
       toast.success("Configuración de Telegram guardada y aplicada exitosamente");
+      void loadDriveStatus();
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Error al guardar configuración");
     } finally {
@@ -239,7 +262,7 @@ export function useTelegramSettings() {
     }
   };
 
-  const handleTestAlert = async (category: "SLA" | "INFRASTRUCTURE" | "QUEUE") => {
+  const handleTestAlert = async (category: "SLA" | "INFRASTRUCTURE" | "QUEUE" | "DRIVE_SYNC") => {
     if (!settings.defaultChatId?.trim()) {
       toast.warning("Ingresá o detectá primero el Chat ID del grupo antes de simular alertas.");
       return;
@@ -257,7 +280,9 @@ export function useTelegramSettings() {
             ? "SLA"
             : category === "INFRASTRUCTURE"
               ? "Corte OLT"
-              : "Saturación de Cola";
+              : category === "DRIVE_SYNC"
+                ? "Monitor Google Drive"
+                : "Saturación de Cola";
         const msg = res.migratedToChatId
           ? `¡Alerta (${catLabel}) enviada! Se actualizó el Chat ID a ${res.migratedToChatId} automáticamente.`
           : `Alerta reactiva simulada (${catLabel}) enviada exitosamente a Telegram`;
@@ -352,6 +377,19 @@ export function useTelegramSettings() {
     toast.info("Reglas restablecidas a los valores recomendados");
   };
 
+  const handleUpdateDriveMonitor = (updates: Partial<TelegramDriveMonitorSettings>) => {
+    const current = settings.driveMonitor ?? DEFAULT_TELEGRAM_DRIVE_MONITOR;
+    handleFieldChange("driveMonitor", { ...current, ...updates });
+  };
+
+  const handleUpdateDriveFile = (key: string, updates: Partial<DriveMonitoredFileConfig>) => {
+    const current = settings.driveMonitor ?? DEFAULT_TELEGRAM_DRIVE_MONITOR;
+    handleFieldChange("driveMonitor", {
+      ...current,
+      files: current.files.map((file) => (file.key === key ? { ...file, ...updates } : file)),
+    });
+  };
+
   return {
     settings,
     loading,
@@ -368,6 +406,8 @@ export function useTelegramSettings() {
     detectingChat,
     testingTopicId,
     testingAlertCategory,
+    driveStatus,
+    loadingDriveStatus,
     isDirty,
     setShowToken,
     setSendSampleOnTest,
@@ -392,5 +432,8 @@ export function useTelegramSettings() {
     handleUpdateRule,
     handleDeleteRule,
     handleResetRules,
+    handleUpdateDriveMonitor,
+    handleUpdateDriveFile,
+    refreshDriveStatus: loadDriveStatus,
   };
 }

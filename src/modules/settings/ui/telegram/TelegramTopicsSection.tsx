@@ -229,6 +229,9 @@ export function TelegramTopicsSection({
                           <SelectItem value="DIGEST">Pulso Operativo (Digests)</SelectItem>
                           <SelectItem value="QUEUE">Desborde de Cola</SelectItem>
                           <SelectItem value="QUALITY">Supervisión de Calidad IA</SelectItem>
+                          <SelectItem value="DRIVE_SYNC">
+                            Archivos Google Drive (CONTRATOS / CARTERA)
+                          </SelectItem>
                           <SelectItem value="GENERAL">Avisos Generales</SelectItem>
                         </SelectContent>
                       </Select>

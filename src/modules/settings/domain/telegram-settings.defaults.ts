@@ -1,8 +1,39 @@
 import type {
+  DriveMonitoredFileConfig,
   TelegramAlertRuleConfig,
+  TelegramDriveMonitorSettings,
   TelegramSettings,
   TelegramTopicConfig,
 } from "./settings.types";
+
+export const DEFAULT_DRIVE_MONITORED_FILES: DriveMonitoredFileConfig[] = [
+  {
+    key: "CONTRATOS",
+    label: "Contratos de Clientes",
+    expectedFileName: "CONTRATOS",
+    expectedSheetName: "ReporteContratos",
+    fileId: "1wFaJYgCPCLmN3nPEah_NFNaS3l4XQccJJ8i9D48bsMo",
+    staleThresholdHours: null,
+    enabled: true,
+  },
+  {
+    key: "CARTERA",
+    label: "Cartera y Saldos",
+    expectedFileName: "CARTERA",
+    expectedSheetName: "Sheet",
+    fileId: "1_kI__kiJjHEWoaC6YKtH1Bm1Yc6ZylWEAj_8rb7pbKY",
+    staleThresholdHours: null,
+    enabled: true,
+  },
+];
+
+export const DEFAULT_TELEGRAM_DRIVE_MONITOR: TelegramDriveMonitorSettings = {
+  enabled: true,
+  staleThresholdHours: 24,
+  notifyOnModification: true,
+  notifyOnStale: true,
+  files: DEFAULT_DRIVE_MONITORED_FILES,
+};
 
 export const DEFAULT_TELEGRAM_TOPICS: TelegramTopicConfig[] = [
   {
@@ -82,6 +113,7 @@ export const DEFAULT_TELEGRAM_SETTINGS: TelegramSettings = {
   webhookSecret: "",
   commandsEnabled: true,
   aiCopilotEnabled: false,
+  driveMonitor: DEFAULT_TELEGRAM_DRIVE_MONITOR,
   frontendUrl: "",
 };
 
@@ -89,6 +121,19 @@ export const DEFAULT_TELEGRAM_SETTINGS: TelegramSettings = {
  * Ensures loaded Telegram settings have normalized booleans and non-empty rule/topic defaults.
  */
 export function normalizeTelegramSettings(data: TelegramSettings): TelegramSettings {
+  const driveMonitor = data.driveMonitor
+    ? {
+        enabled: data.driveMonitor.enabled ?? true,
+        staleThresholdHours: data.driveMonitor.staleThresholdHours || 24,
+        notifyOnModification: data.driveMonitor.notifyOnModification ?? true,
+        notifyOnStale: data.driveMonitor.notifyOnStale ?? true,
+        files:
+          data.driveMonitor.files && data.driveMonitor.files.length > 0
+            ? data.driveMonitor.files
+            : DEFAULT_DRIVE_MONITORED_FILES,
+      }
+    : DEFAULT_TELEGRAM_DRIVE_MONITOR;
+
   return {
     ...data,
     topicsEnabled: Boolean(data.topicsEnabled),
@@ -97,6 +142,7 @@ export function normalizeTelegramSettings(data: TelegramSettings): TelegramSetti
       data.alertRules && data.alertRules.length > 0
         ? data.alertRules
         : DEFAULT_TELEGRAM_ALERT_RULES,
+    driveMonitor,
   };
 }
 

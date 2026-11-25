@@ -118,4 +118,83 @@ describe("TelegramSettingsCard", () => {
     expect(screen.getAllByText("Guardado").length).toBeGreaterThan(0);
     expect((chatIdInput as HTMLInputElement).value).toBe("-1001234567890");
   });
+
+  it("renderiza el monitor de Google Drive con temporizador en horas y último editor", async () => {
+    vi.spyOn(settingsApi, "getTelegramSettings").mockResolvedValueOnce({
+      enabled: true,
+      botToken: "123456:••••••••••••cdef",
+      defaultChatId: "-1001234567890",
+      topicsEnabled: false,
+      digestsEnabled: true,
+      digestHours: ["09:00"],
+      timeZone: "America/Guayaquil",
+      slaThresholdMinutes: 15,
+      infraAlertMinCases: 3,
+      queueSaturationThreshold: 10,
+      commandsEnabled: true,
+      aiCopilotEnabled: false,
+      driveMonitor: {
+        enabled: true,
+        staleThresholdHours: 12,
+        notifyOnModification: true,
+        notifyOnStale: true,
+        files: [
+          {
+            key: "CONTRATOS",
+            label: "Contratos de Clientes",
+            expectedFileName: "CONTRATOS",
+            expectedSheetName: "ReporteContratos",
+            staleThresholdHours: null,
+            enabled: true,
+          },
+          {
+            key: "CARTERA",
+            label: "Cartera y Saldos",
+            expectedFileName: "CARTERA",
+            expectedSheetName: "Sheet",
+            staleThresholdHours: null,
+            enabled: true,
+          },
+        ],
+      },
+    });
+
+    vi.spyOn(settingsApi, "getTelegramDriveFilesStatus").mockResolvedValueOnce({
+      enabled: true,
+      staleThresholdHours: 12,
+      updatedAt: "2026-11-25T15:00:00.000Z",
+      timeZone: "America/Guayaquil",
+      files: [
+        {
+          fileKey: "CONTRATOS",
+          label: "Contratos de Clientes",
+          expectedFileName: "CONTRATOS",
+          expectedSheetName: "ReporteContratos",
+          enabled: true,
+          thresholdHours: 12,
+          fileId: "1wFaJYgCPCLmN3nPEah_NFNaS3l4XQccJJ8i9D48bsMo",
+          fileName: "CONTRATOS",
+          lastModifiedTime: "2026-11-25T14:30:00.000Z",
+          formattedModifiedTime: "25/11/2026, 09:30:00",
+          previousModifiedTime: null,
+          lastModifiedBy: "María Pérez",
+          lastModifiedByEmail: "maria@isp.local",
+          webViewLink:
+            "https://docs.google.com/spreadsheets/d/1wFaJYgCPCLmN3nPEah_NFNaS3l4XQccJJ8i9D48bsMo",
+          version: "5",
+          lastReportedAt: "2026-11-25T15:00:00.000Z",
+          elapsedHours: 1.5,
+          isStale: false,
+        },
+      ],
+    });
+
+    render(<TelegramSettingsCard />);
+
+    expect(await screen.findByText("Monitor de Archivos en Google Drive (n8n)")).toBeDefined();
+    expect(await screen.findByText("María Pérez")).toBeDefined();
+    expect(screen.getByText("25/11/2026, 09:30:00")).toBeDefined();
+    const staleInput = document.getElementById("drive-stale-hours") as HTMLInputElement;
+    expect(staleInput?.value).toBe("12");
+  });
 });
