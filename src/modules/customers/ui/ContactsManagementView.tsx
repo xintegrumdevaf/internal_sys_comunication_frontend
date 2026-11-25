@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import {
   Users,
@@ -14,6 +14,8 @@ import {
   ChevronLeft,
   ChevronRight,
   ShieldAlert,
+  Loader2,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import type { CustomerDto } from "../domain/customer";
@@ -44,6 +46,7 @@ export function ContactsManagementView() {
 
   // Filtros
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [tagFilter, setTagFilter] = useState<string>("ALL");
   const [tagIdFilter, setTagIdFilter] = useState<string>("ALL");
   const [viewMode, setViewMode] = useState<"list" | "grid">("list");
@@ -63,52 +66,58 @@ export function ContactsManagementView() {
     void tagsGateway.list().then(setAvailableTags);
   }, []);
 
-  // Cargar contactos
-  const searchRef = useRef(search);
-  searchRef.current = search;
+  // Debounce de búsqueda automática mientras se escribe
+  useEffect(() => {
+    const normalized = search.trim();
+    if (normalized === debouncedSearch) return;
+    const timer = setTimeout(() => {
+      setPage(1);
+      setDebouncedSearch(normalized);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [search, debouncedSearch]);
 
-  const fetchCustomers = useCallback(
-    async (customSearch?: string) => {
-      setLoading(true);
-      try {
-        const hasTagsParam =
-          tagFilter === "WITH_TAGS" ? true : tagFilter === "NO_TAGS" ? false : undefined;
-        const tagIdParam = tagIdFilter !== "ALL" ? tagIdFilter : undefined;
-        const currentSearch = (
-          customSearch !== undefined ? customSearch : searchRef.current
-        ).trim();
+  const fetchCustomers = useCallback(async () => {
+    setLoading(true);
+    try {
+      const hasTagsParam =
+        tagFilter === "WITH_TAGS" ? true : tagFilter === "NO_TAGS" ? false : undefined;
+      const tagIdParam = tagIdFilter !== "ALL" ? tagIdFilter : undefined;
 
-        const res = await customerGateway.list({
-          search: currentSearch || undefined,
-          hasTags: hasTagsParam,
-          tagId: tagIdParam,
-          startDate: dateFilter || undefined,
-          page,
-          limit: 15,
-        });
+      const res = await customerGateway.list({
+        search: debouncedSearch || undefined,
+        hasTags: hasTagsParam,
+        tagId: tagIdParam,
+        startDate: dateFilter || undefined,
+        page,
+        limit: 15,
+      });
 
-        setCustomers(res.data || []);
-        setTotal(res.pagination?.total || 0);
-        setTotalPages(res.pagination?.totalPages || 1);
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : "Error al cargar contactos";
-        toast.error(msg);
-      } finally {
-        setLoading(false);
-      }
-    },
-    [dateFilter, page, tagFilter, tagIdFilter],
-  );
+      setCustomers(res.data || []);
+      setTotal(res.pagination?.total || 0);
+      setTotalPages(res.pagination?.totalPages || 1);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Error al cargar contactos";
+      toast.error(msg);
+    } finally {
+      setLoading(false);
+    }
+  }, [dateFilter, debouncedSearch, page, tagFilter, tagIdFilter]);
 
   useEffect(() => {
     void fetchCustomers();
   }, [fetchCustomers]);
 
-  // Manejo de búsqueda con enter o botón
+  // Envío manual inmediato con Enter (omite espera del debounce si hay cambio pendiente)
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setPage(1);
-    void fetchCustomers();
+    const normalized = search.trim();
+    if (normalized !== debouncedSearch) {
+      setPage(1);
+      setDebouncedSearch(normalized);
+    } else {
+      void fetchCustomers();
+    }
   };
 
   const handleOpenCreate = () => {
@@ -206,8 +215,26 @@ export function ContactsManagementView() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Buscar por nombre, teléfono, cédula..."
-            className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl border border-border bg-background focus:ring-2 focus:ring-primary/20 focus:border-primary outline-hidden text-foreground"
+            className="w-full pl-9 pr-14 py-1.5 text-xs rounded-xl border border-border bg-background focus:ring-2 focus:ring-primary/20 focus:border-primary outline-hidden text-foreground"
           />
+          <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
+            {loading && <Loader2 className="size-3.5 text-primary animate-spin" />}
+            {search.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch("");
+                  setDebouncedSearch("");
+                  setPage(1);
+                }}
+                className="p-0.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-foreground/10 cursor-pointer"
+                aria-label="Limpiar búsqueda"
+                title="Limpiar búsqueda"
+              >
+                <X className="size-3.5" />
+              </button>
+            )}
+          </div>
         </form>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -303,13 +330,17 @@ export function ContactsManagementView() {
             <table className="w-full text-left text-xs">
               <thead className="bg-muted/50 border-b border-border text-[11px] font-extrabold text-muted-foreground uppercase tracking-wider sticky top-0 z-10 backdrop-blur-xs">
                 <tr>
-                  <th className="py-3.5 px-5 font-bold">Nombre</th>
-                  <th className="py-3.5 px-5 font-bold">WhatsApp</th>
-                  <th className="py-3.5 px-5 font-bold">Correo Electrónico</th>
-                  <th className="py-3.5 px-5 font-bold">Etiquetas</th>
-                  <th className="py-3.5 px-5 font-bold">Creado En</th>
-                  <th className="py-3.5 px-5 font-bold">Último Mensaje</th>
-                  <th className="py-3.5 px-5 font-bold text-right">Acciones</th>
+                  <th className="py-3 px-3 sm:px-4 font-bold">Nombre</th>
+                  <th className="py-3 px-3 sm:px-4 font-bold">WhatsApp</th>
+                  <th className="py-3 px-3 sm:px-4 font-bold hidden xl:table-cell">
+                    Correo Electrónico
+                  </th>
+                  <th className="py-3 px-3 sm:px-4 font-bold">Etiquetas</th>
+                  <th className="py-3 px-3 sm:px-4 font-bold hidden lg:table-cell">Creado En</th>
+                  <th className="py-3 px-3 sm:px-4 font-bold">Último Mensaje</th>
+                  <th className="py-3 px-3 sm:px-4 font-bold text-right sticky right-0 bg-muted/95 backdrop-blur-xs">
+                    Acciones
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60">
@@ -326,15 +357,15 @@ export function ContactsManagementView() {
                   return (
                     <tr key={c.id} className="hover:bg-foreground/5 transition-colors">
                       {/* Nombre */}
-                      <td className="py-3.5 px-5">
-                        <div className="flex items-center gap-3">
+                      <td className="py-3 px-3 sm:px-4">
+                        <div className="flex items-center gap-2.5">
                           <div
                             className={`size-8 rounded-full grid place-items-center font-bold text-xs shrink-0 ${avatarColor.bg} ${avatarColor.text}`}
                           >
                             {initials}
                           </div>
                           <div className="min-w-0">
-                            <p className="font-semibold text-foreground truncate max-w-[240px]">
+                            <p className="font-semibold text-foreground truncate max-w-[200px] sm:max-w-[240px]">
                               {c.fullName || c.waProfileName || "Sin nombre"}
                             </p>
                             {c.nationalId && (
@@ -347,14 +378,14 @@ export function ContactsManagementView() {
                       </td>
 
                       {/* WhatsApp */}
-                      <td className="py-3.5 px-5 font-mono text-[11px] text-foreground">
+                      <td className="py-3 px-3 sm:px-4 font-mono text-[11px] text-foreground whitespace-nowrap">
                         {c.waPhone ? formatWaPhone(c.waPhone) : "-"}
                       </td>
 
                       {/* Email */}
-                      <td className="py-3.5 px-5 text-muted-foreground">
+                      <td className="py-3 px-3 sm:px-4 text-muted-foreground hidden xl:table-cell">
                         {c.email ? (
-                          <span className="truncate max-w-[200px] block" title={c.email}>
+                          <span className="truncate max-w-[180px] block" title={c.email}>
                             {c.email}
                           </span>
                         ) : (
@@ -363,8 +394,8 @@ export function ContactsManagementView() {
                       </td>
 
                       {/* Etiquetas */}
-                      <td className="py-3.5 px-5">
-                        <div className="flex flex-wrap gap-1 max-w-[280px]">
+                      <td className="py-3 px-3 sm:px-4">
+                        <div className="flex flex-wrap gap-1 max-w-[220px]">
                           {c.tags && c.tags.length > 0 ? (
                             c.tags.map((t) => {
                               const preset = getTagColorPreset(t.color);
@@ -387,17 +418,17 @@ export function ContactsManagementView() {
                       </td>
 
                       {/* Creado En */}
-                      <td className="py-3.5 px-5 text-muted-foreground text-[11px]">
+                      <td className="py-3 px-3 sm:px-4 text-muted-foreground text-[11px] hidden lg:table-cell whitespace-nowrap">
                         {formatDate(c.createdAt)}
                       </td>
 
                       {/* Último Mensaje */}
-                      <td className="py-3.5 px-5 text-muted-foreground text-[11px]">
+                      <td className="py-3 px-3 sm:px-4 text-muted-foreground text-[11px] whitespace-nowrap">
                         {formatDate(c.lastMessageAt)}
                       </td>
 
                       {/* Acciones */}
-                      <td className="py-3.5 px-5 text-right">
+                      <td className="py-3 px-3 sm:px-4 text-right sticky right-0 bg-card/95 backdrop-blur-xs whitespace-nowrap">
                         <div className="inline-flex items-center gap-1">
                           <button
                             type="button"

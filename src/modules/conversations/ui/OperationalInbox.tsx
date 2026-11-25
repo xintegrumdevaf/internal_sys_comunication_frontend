@@ -77,6 +77,7 @@ import { ContactDialog } from "@/modules/customers/ui/ContactDialog";
 import { customerGateway } from "@/modules/customers/infrastructure/customer.gateway";
 import type { CustomerDto } from "@/modules/customers/domain/customer";
 import { searchConversations } from "@/modules/conversations/infrastructure/conversation.gateway";
+import { resolveInboxDepartmentScope } from "@/modules/conversations/domain/inbox-department-scope";
 
 import {
   caseStatusLabel,
@@ -226,35 +227,50 @@ export function OperationalInbox({
   const { data: departments = [] } = useDepartmentsQuery();
   const directory = useDirectoryUsers();
 
-  const [departmentId, setDepartmentId] = useState<string | undefined>(
-    initialDepartmentId ?? session?.primaryDepartmentId ?? undefined,
-  );
-
   const isSupervisorOrAdmin = isSupervisorSession(session);
+  const [departmentId, setDepartmentId] = useState<string | undefined>(
+    initialDepartmentId ??
+      (!isSupervisorOrAdmin ? session?.primaryDepartmentId : undefined) ??
+      undefined,
+  );
+  const [hasExplicitDepartmentSelection, setHasExplicitDepartmentSelection] = useState(
+    Boolean(initialDepartmentId),
+  );
+  const didInitDefaultDeptRef = useRef(Boolean(initialDepartmentId || departmentId));
 
-  // Para supervisores/admins: ven todas las áreas activas.
-  // Para agentes estándar: ven únicamente sus departamentos asignados.
+  // Para consulta e historial, cualquier usuario autenticado puede ver áreas activas compartidas
+  // además de las propias asignadas (sin bloquear acceso a consultas de contactos/resueltos).
   const visibleDepartments = useMemo(() => {
     if (!session) return [];
-    if (isSupervisorOrAdmin) {
-      return departments.filter((d) => d.active && canAccessDepartment(session, d));
-    }
-    const userDeptIds = new Set(
-      [session.primaryDepartmentId, ...(session.departmentIds ?? [])].filter((id): id is string =>
-        Boolean(id),
-      ),
-    );
-    return departments.filter((d) => d.active && userDeptIds.has(d.id));
-  }, [departments, session, isSupervisorOrAdmin]);
+    return departments.filter((d) => d.active && canAccessDepartment(session, d));
+  }, [departments, session]);
 
-  // Si es un agente estándar, asegurar que departmentId esté acotado a su departamento asignado
+  // En carga inicial, si es agente estándar y aún no eligió filtro manual, partir de su área principal
+  // sin impedir luego elegir "Todas las áreas" o cambiar a otra área para consultar casos.
   useEffect(() => {
-    if (!isSupervisorOrAdmin && session?.primaryDepartmentId) {
-      if (!departmentId || !visibleDepartments.some((d) => d.id === departmentId)) {
-        setDepartmentId(session.primaryDepartmentId);
-      }
+    if (
+      !didInitDefaultDeptRef.current &&
+      !hasExplicitDepartmentSelection &&
+      !isSupervisorOrAdmin &&
+      session?.primaryDepartmentId &&
+      visibleDepartments.some((d) => d.id === session.primaryDepartmentId)
+    ) {
+      didInitDefaultDeptRef.current = true;
+      setDepartmentId(session.primaryDepartmentId);
     }
-  }, [isSupervisorOrAdmin, session?.primaryDepartmentId, departmentId, visibleDepartments]);
+  }, [
+    hasExplicitDepartmentSelection,
+    isSupervisorOrAdmin,
+    session?.primaryDepartmentId,
+    visibleDepartments,
+  ]);
+
+  const { inboxDepartmentId, searchDepartmentId } = resolveInboxDepartmentScope({
+    selectedDepartmentId: departmentId,
+    hasExplicitSelection: hasExplicitDepartmentSelection,
+    activeTab,
+    isSupervisorOrAdmin,
+  });
 
   const [agentFilter, setAgentFilter] = useState<"all" | "mine" | string>(initialAgentId ?? "all");
 
@@ -262,6 +278,7 @@ export function OperationalInbox({
   useEffect(() => {
     if (initialDepartmentId !== undefined) {
       setDepartmentId(initialDepartmentId);
+      setHasExplicitDepartmentSelection(true);
     }
   }, [initialDepartmentId]);
 
@@ -286,37 +303,32 @@ export function OperationalInbox({
     });
   }, [departmentId, agentFilter, activeTab, onFilterChange]);
 
-  // Filtrar agentes según el departamento activo y el rol del usuario
+  // Filtrar agentes según el departamento activo en pantalla
   const visibleAgents = useMemo(() => {
     return directory.filter((a) => {
       if (!a.active || a.id === session?.id) return false;
-      if (departmentId) {
-        return a.primaryDepartmentId === departmentId || a.departmentIds.includes(departmentId);
-      }
-      if (!isSupervisorOrAdmin && session) {
-        const myDepts = new Set([session.primaryDepartmentId, ...(session.departmentIds ?? [])]);
+      if (inboxDepartmentId) {
         return (
-          (a.primaryDepartmentId && myDepts.has(a.primaryDepartmentId)) ||
-          a.departmentIds.some((dId) => myDepts.has(dId))
+          a.primaryDepartmentId === inboxDepartmentId || a.departmentIds.includes(inboxDepartmentId)
         );
       }
       return true;
     });
-  }, [directory, session, departmentId, isSupervisorOrAdmin]);
+  }, [directory, session, inboxDepartmentId]);
 
   // Si cambia el departamento y el agente filtrado no pertenece a él, volver a 'all'
   useEffect(() => {
-    if (departmentId && agentFilter !== "all" && agentFilter !== "mine") {
+    if (inboxDepartmentId && agentFilter !== "all" && agentFilter !== "mine") {
       const selectedAgent = directory.find((a) => a.id === agentFilter);
       if (
         selectedAgent &&
-        selectedAgent.primaryDepartmentId !== departmentId &&
-        !selectedAgent.departmentIds.includes(departmentId)
+        selectedAgent.primaryDepartmentId !== inboxDepartmentId &&
+        !selectedAgent.departmentIds.includes(inboxDepartmentId)
       ) {
         setAgentFilter("all");
       }
     }
-  }, [departmentId, agentFilter, directory]);
+  }, [inboxDepartmentId, agentFilter, directory]);
   const backendStatus: ConversationStatus =
     activeTab === "pending"
       ? "pending"
@@ -343,7 +355,7 @@ export function OperationalInbox({
     const timer = setTimeout(async () => {
       try {
         const results = await searchConversations(query, {
-          departmentId: departmentId || undefined,
+          departmentId: searchDepartmentId || undefined,
           limit: 30,
         });
         if (isCurrent) {
@@ -364,7 +376,7 @@ export function OperationalInbox({
       isCurrent = false;
       clearTimeout(timer);
     };
-  }, [search, departmentId]);
+  }, [search, searchDepartmentId]);
 
   const agentIdParam =
     agentFilter === "all" ? undefined : agentFilter === "mine" ? session?.id : agentFilter;
@@ -407,7 +419,7 @@ export function OperationalInbox({
     closeConversation,
     deriveConversation,
   } = useOperationalInbox({
-    departmentId,
+    departmentId: inboxDepartmentId,
     agentId: agentIdParam,
     status: "all",
     initialConversationId,
@@ -1446,14 +1458,17 @@ export function OperationalInbox({
                 Área:
               </span>
               <Select
-                value={departmentId ?? "all"}
-                onValueChange={(val) => setDepartmentId(val === "all" ? undefined : val)}
+                value={inboxDepartmentId ?? "all"}
+                onValueChange={(val) => {
+                  setHasExplicitDepartmentSelection(true);
+                  setDepartmentId(val === "all" ? undefined : val);
+                }}
               >
                 <SelectTrigger className="h-8 text-xs min-w-[140px] max-w-[190px] bg-background">
                   <SelectValue placeholder="Todas las áreas" />
                 </SelectTrigger>
                 <SelectContent>
-                  {isSupervisorOrAdmin && <SelectItem value="all">Todas las áreas</SelectItem>}
+                  <SelectItem value="all">Todas las áreas</SelectItem>
                   {visibleDepartments.map((d) => (
                     <SelectItem key={d.id} value={d.id}>
                       {d.name}
