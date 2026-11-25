@@ -11,8 +11,41 @@ function notify() {
   listeners.forEach((l) => l());
 }
 
+const DEDUP_WINDOW_MS = 60_000;
+
+function mergeNotification(existing: UiNotification, incoming: UiNotification): UiNotification {
+  return {
+    ...existing,
+    ...incoming,
+    conversationId: incoming.conversationId ?? existing.conversationId,
+    departmentId: incoming.departmentId ?? existing.departmentId,
+    departmentName: incoming.departmentName ?? existing.departmentName,
+    customerName: incoming.customerName ?? existing.customerName,
+    customerPhone: incoming.customerPhone ?? existing.customerPhone,
+    reason: incoming.reason ?? existing.reason,
+    scheduleTag: incoming.scheduleTag ?? existing.scheduleTag,
+    reminderReason: incoming.reminderReason ?? existing.reminderReason,
+    waitMinutes: incoming.waitMinutes ?? existing.waitMinutes,
+    isMine: incoming.isMine ?? existing.isMine,
+    read: false,
+  };
+}
+
 function push(n: UiNotification) {
-  notifications = [n, ...notifications].slice(0, MAX_NOTIFICATIONS);
+  const incomingTime = Date.parse(n.createdAt) || Date.now();
+  const duplicateIndex = notifications.findIndex((existing) => {
+    if (existing.kind !== n.kind || existing.caseId !== n.caseId) return false;
+    const existingTime = Date.parse(existing.createdAt) || 0;
+    return Math.abs(incomingTime - existingTime) <= DEDUP_WINDOW_MS;
+  });
+
+  if (duplicateIndex >= 0) {
+    const merged = mergeNotification(notifications[duplicateIndex], n);
+    const remaining = notifications.filter((_, idx) => idx !== duplicateIndex);
+    notifications = [merged, ...remaining].slice(0, MAX_NOTIFICATIONS);
+  } else {
+    notifications = [n, ...notifications].slice(0, MAX_NOTIFICATIONS);
+  }
   notify();
 }
 
@@ -42,6 +75,13 @@ export function wireNotifications(userId: string | null): void {
         read: false,
       });
     } else if (event.type === "HUMAN_ASSIGNED") {
+      const isMine = event.agentUserId === userId;
+      const hasCustomerContext = Boolean(
+        event.customerName || event.customerPhone || event.conversationId,
+      );
+      if (!isMine && !hasCustomerContext) {
+        return;
+      }
       push({
         id: `asg-${event.caseId}-${Date.now()}`,
         kind: "HUMAN_ASSIGNED",
@@ -49,7 +89,7 @@ export function wireNotifications(userId: string | null): void {
         conversationId: event.conversationId,
         customerName: event.customerName,
         customerPhone: event.customerPhone,
-        isMine: event.agentUserId === userId,
+        isMine,
         createdAt: new Date().toISOString(),
         read: false,
       });

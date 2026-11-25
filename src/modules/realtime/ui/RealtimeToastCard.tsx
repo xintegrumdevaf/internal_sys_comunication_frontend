@@ -65,45 +65,50 @@ export function RealtimeToastCard({
 
   return (
     <div
-      className={`w-[340px] sm:w-[380px] p-3.5 sm:p-4 rounded-xl border bg-card/95 text-card-foreground shadow-2xl backdrop-blur-md flex flex-col gap-3 transition-all animate-fade-in ${accentStyles.border}`}
+      className={`w-full max-w-full p-3 rounded-xl border bg-card/95 text-card-foreground shadow-xl backdrop-blur-md flex flex-col gap-2 transition-all animate-fade-in ${accentStyles.border}`}
       role="alert"
     >
-      {/* Cabecera con Icono, Categoría y Botón Cerrar */}
-      <div className="flex items-start justify-between gap-2.5">
-        <div className="flex items-center gap-2">
+      {/* Cabecera compacta con Icono, Categoría y Botón Cerrar */}
+      <div className="flex items-start justify-between gap-2 min-w-0">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
           <div className={`p-1.5 rounded-lg shrink-0 ${accentStyles.iconBg}`}>
-            <Icon className="size-4" />
+            <Icon className="size-3.5" />
           </div>
-          <div>
-            <div className="flex items-center gap-1.5">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center flex-wrap gap-1.5">
               <span
-                className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border ${accentStyles.badge}`}
+                className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border leading-none ${accentStyles.badge}`}
               >
                 {accentStyles.badgeLabel}
               </span>
-              <span className="text-[10px] text-muted-foreground">Ahora</span>
+              <span className="font-bold text-[11px] text-foreground truncate">{title}</span>
             </div>
-            <p className="font-bold text-xs text-foreground mt-0.5 leading-tight">{title}</p>
           </div>
         </div>
         <button
           type="button"
-          onClick={onDismiss}
-          className="text-muted-foreground hover:text-foreground p-1 rounded-md hover:bg-foreground/5 transition-colors cursor-pointer shrink-0"
+          onPointerDown={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            onDismiss();
+          }}
+          className="size-7 -mt-1 -mr-1 inline-flex items-center justify-center text-muted-foreground hover:text-foreground rounded-lg hover:bg-foreground/10 active:bg-foreground/15 transition-colors cursor-pointer shrink-0 touch-manipulation"
           title="Descartar"
+          aria-label="Descartar notificación"
         >
           <X className="size-3.5" />
         </button>
       </div>
 
       {/* Datos de Valor: Cliente, Teléfono y Causa */}
-      <div className="bg-foreground/5 dark:bg-foreground/5 border border-border/60 rounded-lg p-2.5 space-y-1.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="font-bold text-xs text-foreground truncate">
+      <div className="bg-foreground/5 dark:bg-foreground/5 border border-border/60 rounded-lg px-2.5 py-1.5 space-y-1 min-w-0">
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <div className="font-bold text-[11px] text-foreground truncate min-w-0">
             {customerName || "Cliente WhatsApp"}
           </div>
           {formattedPhone && (
-            <div className="inline-flex items-center gap-1 text-[11px] font-mono text-muted-foreground shrink-0">
+            <div className="inline-flex items-center gap-1 text-[10px] font-mono text-muted-foreground shrink-0">
               <Phone className="size-2.5 text-muted-foreground/80" />
               <span>{formattedPhone}</span>
             </div>
@@ -111,9 +116,13 @@ export function RealtimeToastCard({
         </div>
 
         {formattedReason && (
-          <div className="text-[11px] text-muted-foreground flex items-center gap-1.5">
-            <span className="font-semibold text-foreground/80">Motivo:</span>
-            <span className="truncate">{formattedReason}</span>
+          <div className="text-[11px] text-muted-foreground flex items-baseline gap-1.5 min-w-0">
+            <span className="font-semibold text-foreground/80 shrink-0 whitespace-nowrap">
+              Motivo:
+            </span>
+            <span className="min-w-0 flex-1 truncate" title={formattedReason}>
+              {formattedReason}
+            </span>
           </div>
         )}
       </div>
@@ -122,10 +131,10 @@ export function RealtimeToastCard({
       <button
         type="button"
         onClick={onAction}
-        className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold transition-all shadow-xs cursor-pointer"
+        className="w-full inline-flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-[11px] font-bold transition-all shadow-xs cursor-pointer"
       >
         <span>{actionLabel}</span>
-        <ArrowRight className="size-3.5" />
+        <ArrowRight className="size-3" />
       </button>
     </div>
   );

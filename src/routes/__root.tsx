@@ -157,7 +157,7 @@ function RootComponent() {
     <ThemeProvider defaultTheme="system" storageKey="goticket_theme">
       <QueryClientProvider client={queryClient}>
         <Outlet />
-        <Toaster position="top-right" closeButton />
+        <Toaster closeButton />
       </QueryClientProvider>
     </ThemeProvider>
   );

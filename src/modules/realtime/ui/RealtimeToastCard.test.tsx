@@ -1,8 +1,11 @@
-import { render, screen, fireEvent } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen, fireEvent } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { RealtimeToastCard } from "./RealtimeToastCard";
 
 describe("RealtimeToastCard", () => {
+  afterEach(() => {
+    cleanup();
+  });
   it("renders customer name, formatted phone, escalation reason and triggers actions", () => {
     const onAction = vi.fn();
     const onDismiss = vi.fn();
@@ -30,9 +33,45 @@ describe("RealtimeToastCard", () => {
     fireEvent.click(actionBtn);
     expect(onAction).toHaveBeenCalledTimes(1);
 
-    const dismissBtn = screen.getByTitle("Descartar");
+    const dismissBtn = screen.getByRole("button", { name: /descartar notificación/i });
+    fireEvent.pointerDown(dismissBtn);
     fireEvent.click(dismissBtn);
     expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it("translates technical intent and media reasons instead of showing raw codes", () => {
+    render(
+      <RealtimeToastCard
+        type="escalated"
+        title="Caso escalado a humano"
+        customerName="Mariela Mejia"
+        customerPhone="593995638613"
+        reason="support.service_cancellation"
+        onAction={vi.fn()}
+        onDismiss={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Solicitud de cancelación del servicio")).toBeInTheDocument();
+    expect(screen.queryByText("support.service_cancellation")).not.toBeInTheDocument();
+
+    const reasonLabel = screen.getByText("Motivo:");
+    expect(reasonLabel).toHaveClass("shrink-0", "whitespace-nowrap");
+  });
+
+  it("translates MEDIA_UNAVAILABLE to clear WhatsApp Web guidance", () => {
+    render(
+      <RealtimeToastCard
+        type="escalated"
+        title="Caso escalado a humano"
+        customerName="Cliente Demo"
+        reason="MEDIA_UNAVAILABLE"
+        onAction={vi.fn()}
+        onDismiss={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Elemento visible solo en WhatsApp Web")).toBeInTheDocument();
   });
 
   it("renders assigned card with proper badge and phone", () => {

@@ -268,7 +268,7 @@ export function useRealtimeSession(sessionOrUserId: SessionUser | string | null)
               onDismiss={() => toast.dismiss(t)}
             />
           ),
-          { duration: 10000 },
+          { id: `escalation-${event.caseId}`, duration: 10000 },
         );
         if (isAppInBackground()) {
           playNotificationSound();
@@ -309,7 +309,7 @@ export function useRealtimeSession(sessionOrUserId: SessionUser | string | null)
                 onDismiss={() => toast.dismiss(t)}
               />
             ),
-            { duration: 10000 },
+            { id: `assigned-${event.caseId}`, duration: 10000 },
           );
           if (isAppInBackground()) {
             playNotificationSound();
@@ -353,7 +353,7 @@ export function useRealtimeSession(sessionOrUserId: SessionUser | string | null)
                 onDismiss={() => toast.dismiss(t)}
               />
             ),
-            { duration: 12000 },
+            { id: `reminder-${event.caseId}`, duration: 12000 },
           );
           playNotificationSound();
           if (isAppInBackground()) {
@@ -391,7 +391,7 @@ export function useRealtimeSession(sessionOrUserId: SessionUser | string | null)
                 onDismiss={() => toast.dismiss(t)}
               />
             ),
-            { duration: 15000 },
+            { id: `unassigned-sla-${event.caseId}`, duration: 15000 },
           );
           playNotificationSound();
           if (isAppInBackground()) {

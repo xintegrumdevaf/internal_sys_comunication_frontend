@@ -199,3 +199,14 @@
     background: hsl(202 11% 57% / 0.4);
   }
 }
+
+[data-sonner-toast] {
+  width: 100%;
+}
+
+[data-sonner-toast][data-visible="false"],
+[data-sonner-toast][data-expanded="false"][data-front="false"] {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}

@@ -519,7 +519,9 @@ export function useOperationalInbox(options: InboxOptions = {}) {
         event.type === "MESSAGE_SENT" ||
         event.type === "MESSAGE_STATUS_UPDATED"
       ) {
+        const isSelectedConversation = event.conversationId === selectedIdRef.current;
         if (
+          isSelectedConversation &&
           event.type === "MESSAGE_STATUS_UPDATED" &&
           (event as { status?: string }).status === "failed"
         ) {
@@ -534,15 +536,16 @@ export function useOperationalInbox(options: InboxOptions = {}) {
           if (is24h) {
             toast.error(
               "Ventana de 24h de WhatsApp cerrada: No se pudo entregar el mensaje. Debes enviar una plantilla aprobada (Template) para reabrir la conversación.",
-              { duration: 8000 },
+              { id: `delivery-err-${event.conversationId}`, duration: 8000 },
             );
           } else {
             toast.error(`Fallo al entregar mensaje en WhatsApp: ${errRaw || "Error de entrega"}`, {
+              id: `delivery-err-${event.conversationId}`,
               duration: 5000,
             });
           }
         }
-        if (event.conversationId === selectedIdRef.current) {
+        if (isSelectedConversation) {
           void loadThread(event.conversationId);
           void conversationGateway.markAsRead(event.conversationId).catch(() => {});
         }

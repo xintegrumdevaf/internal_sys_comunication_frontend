@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added & Changed
+- **Notificaciones en tiempo real responsivas, tarjetas compactas y centro de notificaciones (`sonner.tsx`, `__root.tsx`, `styles.css`, `RealtimeToastCard.tsx`, `NotificationBell.tsx`, `notifications.state.ts`, `realtime-event.ts`, `use-realtime.tsx`, `use-operational-inbox.ts`)**:
+  - Reubicado `<Toaster />` de forma responsiva a `bottom-right` (con `offset` inferior de seguridad, `expand={true}` y máximo 2 tarjetas apiladas) en desktop/pantalla dividida, y `bottom-center` (`visibleToasts={1}`) en móvil para no cubrir la barra superior ni la campana.
+  - Compactado `RealtimeToastCard` con ancho fluido (`w-full`), botón de cierre `X` ampliado con aislamiento de gestos (`stopPropagation` en `pointerDown`/`touchStart`), etiqueta `Motivo:` sin quiebre de línea y ocultamiento CSS de tarjetas fuera de `visibleToasts`.
+  - Traducidos todos los intents del catálogo y motivos operativos en `formatEscalationReason` (p. ej. `support.service_cancellation`, `MEDIA_UNAVAILABLE`).
+  - Rediseñado `NotificationBell` responsivo con cierre por clic afuera (`pointerdown` en captura), `Escape` y botón `X`, deduplicación de eventos por caso en `notifications.state.ts`, y filtrado en `use-operational-inbox.ts` para mostrar toasts de fallo de entrega solo sobre la conversación activa.
 - **Visualización amigable de mensajes `unsupported` y motivo de escalación `MEDIA_UNAVAILABLE` (`conversation.ts`, `MessageMediaBody.tsx`, `message-preview-format.tsx`, `escalation-reason.ts`)**:
   - Se renderiza un aviso visual diferenciado (`"Elemento disponible solo en WhatsApp"`) para mensajes `type: "unsupported"` (y placeholders heredados `"Unsupported message"`), indicando al operador que revise WhatsApp Web o el dispositivo vinculado sin exponer detalles técnicos ni de proveedores internos.
   - Se unificaron las vistas previas de bandeja y respuestas citadas (`"Revisar en WhatsApp Web"` / `"📲 Elemento visible en WhatsApp Web"`).
