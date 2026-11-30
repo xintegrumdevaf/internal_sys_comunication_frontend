@@ -37,6 +37,7 @@ import {
 } from "@/modules/identity/application/use-session";
 import { useSessionInactivity } from "@/modules/identity/application/use-session-inactivity";
 import { AgentPresenceMenu } from "@/modules/identity/ui/AgentPresenceMenu";
+import { AutoAssignOffBanner } from "@/modules/identity/ui/AutoAssignOffBanner";
 import { MustChangePasswordModal } from "@/modules/identity/ui/MustChangePasswordModal";
 import { Switch } from "@/components/ui/switch";
 import { changePassword } from "@/modules/identity/infrastructure/auth.gateway";
@@ -447,6 +448,7 @@ export function AppShell({
 
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <AgentPresenceMenu
+              role={session.role}
               availabilityStatus={availabilityStatus}
               autoAssignEnabled={autoAssignEnabled}
               activeDepartmentIds={activeIds}
@@ -481,6 +483,14 @@ export function AppShell({
             </div>
           </div>
         </header>
+
+        <AutoAssignOffBanner
+          role={session.role}
+          availabilityStatus={availabilityStatus}
+          autoAssignEnabled={autoAssignEnabled}
+          updating={updatingAvailability}
+          onActivate={() => setAvailability(true)}
+        />
 
         <div className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden p-2 sm:p-6 lg:p-8 flex flex-col">
           <div className="w-full max-w-full flex-1 flex flex-col min-h-0 min-w-0">{children}</div>

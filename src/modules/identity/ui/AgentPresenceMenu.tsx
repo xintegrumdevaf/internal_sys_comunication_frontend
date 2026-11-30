@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, Coffee, Radio, Zap } from "lucide-react";
+import { ChevronDown, Coffee, Radio, Zap, ZapOff } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
-import type { AgentAvailabilityStatus } from "@/modules/identity/domain/agent";
+import type { AgentAvailabilityStatus, AgentRole } from "@/modules/identity/domain/agent";
 import type { DepartmentDto } from "@/modules/identity/domain/department";
 
 type AgentPresenceMenuProps = {
+  role: AgentRole;
   availabilityStatus: AgentAvailabilityStatus;
   autoAssignEnabled: boolean;
   activeDepartmentIds: string[];
@@ -17,6 +18,7 @@ type AgentPresenceMenuProps = {
 };
 
 export function AgentPresenceMenu({
+  role,
   availabilityStatus,
   autoAssignEnabled,
   activeDepartmentIds,
@@ -42,6 +44,9 @@ export function AgentPresenceMenu({
   }, [open]);
 
   const isOnline = availabilityStatus === "available";
+  const isOperationalRole = role === "agent" || role === "manager";
+  const needsAutoAssignAttention = isOperationalRole && isOnline && !autoAssignEnabled;
+
   const activeQueuesCount = useMemo(
     () => userDepartments.filter((d) => activeDepartmentIds.includes(d.id)).length,
     [userDepartments, activeDepartmentIds],
@@ -49,23 +54,34 @@ export function AgentPresenceMenu({
 
   const summaryLabel = useMemo(() => {
     if (!isOnline) return "En pausa";
-    if (!autoAssignEnabled) return "En línea · Manual";
+    if (!autoAssignEnabled) {
+      return isOperationalRole ? "Sin auto-asignación" : "En línea · Manual";
+    }
     if (userDepartments.length > 1) {
       return activeQueuesCount === 1
         ? `En línea · ${userDepartments.find((d) => activeDepartmentIds.includes(d.id))?.name ?? "1 cola"}`
         : `En línea · ${activeQueuesCount} colas`;
     }
     return "En línea · Auto";
-  }, [isOnline, autoAssignEnabled, userDepartments, activeQueuesCount, activeDepartmentIds]);
+  }, [
+    isOnline,
+    autoAssignEnabled,
+    isOperationalRole,
+    userDepartments,
+    activeQueuesCount,
+    activeDepartmentIds,
+  ]);
 
   const pillClasses = !isOnline
-    ? "bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300 hover:bg-amber-500/15"
+    ? "bg-muted/60 border-border text-muted-foreground hover:bg-muted"
     : autoAssignEnabled
       ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20"
-      : "bg-sky-500/10 border-sky-500/30 text-sky-700 dark:text-sky-300 hover:bg-sky-500/15";
+      : needsAutoAssignAttention
+        ? "bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-amber-500/15 border-amber-500/45 text-amber-800 dark:text-amber-300 ring-2 ring-amber-500/20 hover:ring-amber-500/35"
+        : "bg-sky-500/10 border-sky-500/30 text-sky-700 dark:text-sky-300 hover:bg-sky-500/15";
 
   const dotClasses = !isOnline
-    ? "bg-amber-500"
+    ? "bg-muted-foreground/60"
     : autoAssignEnabled
       ? "bg-emerald-500 animate-pulse ring-2 ring-emerald-500/20"
       : "bg-sky-500";
@@ -76,10 +92,24 @@ export function AgentPresenceMenu({
         type="button"
         disabled={updating}
         onClick={() => setOpen((v) => !v)}
-        title="Gestionar presencia (disponibilidad) y asignación automática de casos"
+        title={
+          needsAutoAssignAttention
+            ? "Estás en línea, pero la asignación automática está apagada (clic para activarla)"
+            : "Gestionar presencia (disponibilidad) y asignación automática de casos"
+        }
         className={`flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] font-semibold transition-all shadow-xs cursor-pointer ${pillClasses}`}
       >
-        <span className={`size-2 rounded-full ${dotClasses}`} />
+        {needsAutoAssignAttention ? (
+          <span className="relative flex size-2.5 shrink-0" aria-hidden="true">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75" />
+            <span className="relative inline-flex rounded-full size-2.5 bg-amber-500" />
+          </span>
+        ) : (
+          <span className={`size-2 rounded-full ${dotClasses}`} />
+        )}
+        {needsAutoAssignAttention && (
+          <ZapOff className="size-3 text-amber-600 dark:text-amber-400 shrink-0" />
+        )}
         <span className="hidden sm:inline font-bold">{summaryLabel}</span>
         <ChevronDown
           className="size-3 ml-0.5 opacity-75 transition-transform duration-200"
@@ -143,10 +173,20 @@ export function AgentPresenceMenu({
 
           {/* Bloque 2: Asignación Automática */}
           <div className="space-y-2.5">
-            <div className="flex items-start justify-between gap-2">
+            <div
+              className={`flex items-start justify-between gap-2 transition-colors ${
+                needsAutoAssignAttention
+                  ? "p-2.5 rounded-lg border border-amber-500/35 bg-amber-500/10"
+                  : ""
+              }`}
+            >
               <div className="min-w-0">
                 <div className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                  <Zap className="size-3.5 text-primary shrink-0" />
+                  {needsAutoAssignAttention ? (
+                    <ZapOff className="size-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                  ) : (
+                    <Zap className="size-3.5 text-primary shrink-0" />
+                  )}
                   <span>Asignación automática</span>
                 </div>
                 <p className="text-[10px] text-muted-foreground mt-0.5 leading-relaxed">
