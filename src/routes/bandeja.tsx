@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useCallback } from "react";
 import { Inbox } from "lucide-react";
 import { AppShell } from "@/app/shell/AppShell";
@@ -58,14 +58,13 @@ export const Route = createFileRoute("/bandeja")({
 });
 
 function BandejaPage() {
-  const navigate = useNavigate();
+  const navigate = Route.useNavigate();
   const { conversationId, departmentId, agentId, status, tab } = Route.useSearch();
   const initialTab: InboxTab = tab ?? (status as InboxTab) ?? "open";
 
   const handleClearInitialConversation = useCallback(() => {
     if (!conversationId) return;
     void navigate({
-      to: "/bandeja",
       search: (prev) => ({
         ...prev,
         conversationId: undefined,
@@ -77,7 +76,6 @@ function BandejaPage() {
   const handleFilterChange = useCallback(
     (filters: { departmentId?: string; agentId?: string; tab?: InboxTab }) => {
       void navigate({
-        to: "/bandeja",
         search: (prev) => ({
           ...prev,
           departmentId: filters.departmentId || undefined,

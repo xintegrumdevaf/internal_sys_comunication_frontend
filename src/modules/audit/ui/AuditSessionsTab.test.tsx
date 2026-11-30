@@ -87,4 +87,31 @@ describe("AuditSessionsTab", () => {
     expect(screen.getByText("Inactividad (timeout)")).toBeInTheDocument();
     expect(screen.getByText("1h 45m")).toBeInTheDocument(); // avgDurationSeconds: 6300
   });
+
+  it("hidrata filtros desde query params de URL al recargar", async () => {
+    render(
+      <AuditSessionsTab
+        searchParams={{
+          tab: "sessions",
+          sessionStatus: "closed",
+          departmentId: "dept-1",
+          search: "ana",
+          from: "2026-11-01",
+          to: "2026-11-30",
+        }}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(auditApi.listSessions).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: "closed",
+          departmentId: "dept-1",
+          search: "ana",
+          from: expect.any(String),
+          to: expect.any(String),
+        }),
+      );
+    });
+  });
 });

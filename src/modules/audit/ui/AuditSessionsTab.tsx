@@ -18,9 +18,14 @@ import {
 import { useDepartmentsQuery } from "@/modules/identity/application/use-session";
 import { auditApi } from "@/services/auditApi";
 import { relativeTime } from "@/shared/datetime";
-import type { AgentSessionItem, AgentSessionStats } from "@/types/audit";
+import type { AgentSessionItem, AgentSessionStats, AuditUrlSearchParams } from "@/types/audit";
 
-export function AuditSessionsTab() {
+type AuditSessionsTabProps = {
+  searchParams?: AuditUrlSearchParams;
+  onSearchChange?: (patch: Partial<AuditUrlSearchParams>) => void;
+};
+
+export function AuditSessionsTab({ searchParams, onSearchChange }: AuditSessionsTabProps = {}) {
   const { data: departments = [] } = useDepartmentsQuery();
 
   const [sessions, setSessions] = useState<AgentSessionItem[]>([]);
@@ -34,11 +39,25 @@ export function AuditSessionsTab() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
 
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "closed">("all");
-  const [departmentFilter, setDepartmentFilter] = useState<string>("ALL");
-  const [fromDate, setFromDate] = useState("");
-  const [toDate, setToDate] = useState("");
+  const [search, setSearch] = useState(searchParams?.search ?? "");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "closed">(
+    searchParams?.sessionStatus ?? "all",
+  );
+  const [departmentFilter, setDepartmentFilter] = useState<string>(
+    searchParams?.departmentId ?? "ALL",
+  );
+  const [fromDate, setFromDate] = useState(searchParams?.from ?? "");
+  const [toDate, setToDate] = useState(searchParams?.to ?? "");
+
+  const handleStatusChange = (value: "all" | "active" | "closed") => {
+    setStatusFilter(value);
+    onSearchChange?.({ sessionStatus: value === "all" ? undefined : value });
+  };
+
+  const handleDepartmentChange = (value: string) => {
+    setDepartmentFilter(value);
+    onSearchChange?.({ departmentId: value === "ALL" ? undefined : value });
+  };
 
   const fetchSessions = async (
     cursor?: string,
@@ -93,12 +112,22 @@ export function AuditSessionsTab() {
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (fromDate && toDate && fromDate > toDate) {
+      toast.error("La fecha 'Desde' no puede ser posterior a 'Hasta'");
+      return;
+    }
+    onSearchChange?.({
+      search: search.trim() || undefined,
+      from: fromDate || undefined,
+      to: toDate || undefined,
+    });
     void fetchSessions();
   };
 
   const handleClearDates = () => {
     setFromDate("");
     setToDate("");
+    onSearchChange?.({ from: undefined, to: undefined });
     void fetchSessions(undefined, false, { from: "", to: "" });
   };
 
@@ -146,7 +175,7 @@ export function AuditSessionsTab() {
 
           <Select
             value={statusFilter}
-            onValueChange={(v) => setStatusFilter(v as "all" | "active" | "closed")}
+            onValueChange={(v) => handleStatusChange(v as "all" | "active" | "closed")}
           >
             <SelectTrigger className="w-[165px] h-9 text-xs">
               <SelectValue placeholder="Estado de sesión" />
@@ -158,7 +187,7 @@ export function AuditSessionsTab() {
             </SelectContent>
           </Select>
 
-          <Select value={departmentFilter} onValueChange={setDepartmentFilter}>
+          <Select value={departmentFilter} onValueChange={handleDepartmentChange}>
             <SelectTrigger className="w-[190px] h-9 text-xs">
               <SelectValue placeholder="Todas las áreas" />
             </SelectTrigger>

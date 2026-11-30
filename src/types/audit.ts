@@ -102,3 +102,15 @@ export interface AuditSessionsFilterParams {
   limit?: number;
   cursor?: string;
 }
+
+export type AuditViewTab = "events" | "sessions";
+
+export interface AuditUrlSearchParams {
+  tab?: AuditViewTab;
+  search?: string;
+  category?: AuditCategory;
+  sessionStatus?: "active" | "closed";
+  departmentId?: string;
+  from?: string;
+  to?: string;
+}

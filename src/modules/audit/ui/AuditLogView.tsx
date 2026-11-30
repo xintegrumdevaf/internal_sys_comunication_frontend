@@ -16,7 +16,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AuditEventDetailPanel } from "@/modules/audit/ui/AuditEventDetailPanel";
 import { AuditSessionsTab } from "@/modules/audit/ui/AuditSessionsTab";
 import { auditApi } from "@/services/auditApi";
-import type { AuditEvent, AuditStats, AuditCategory, AuditFilterParams } from "@/types/audit";
+import type {
+  AuditEvent,
+  AuditStats,
+  AuditCategory,
+  AuditFilterParams,
+  AuditUrlSearchParams,
+  AuditViewTab,
+} from "@/types/audit";
 import { auditActionLabel, resolveAuditDateRange } from "@/modules/audit/domain/audit-event";
 import { useDepartmentsQuery } from "@/modules/identity/application/use-session";
 import { relativeTime } from "@/shared/datetime";
@@ -45,8 +52,16 @@ const categoryStyles: Record<AuditCategory, { badge: string; dot: string; label:
   },
 };
 
-export function AuditLogView() {
+type AuditLogViewProps = {
+  searchParams?: AuditUrlSearchParams;
+  onSearchChange?: (patch: Partial<AuditUrlSearchParams>) => void;
+};
+
+export function AuditLogView({ searchParams, onSearchChange }: AuditLogViewProps = {}) {
   const { data: departments = [] } = useDepartmentsQuery();
+
+  const [localTab, setLocalTab] = useState<AuditViewTab>(searchParams?.tab ?? "events");
+  const activeTab: AuditViewTab = searchParams?.tab ?? localTab;
 
   const [events, setEvents] = useState<AuditEvent[]>([]);
   const [stats, setStats] = useState<AuditStats | null>(null);
@@ -55,12 +70,30 @@ export function AuditLogView() {
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [expandedRowId, setExpandedRowId] = useState<string | null>(null);
 
-  // Filtros
-  const [search, setSearch] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState<AuditCategory | "ALL">("ALL");
-  const [selectedDepartment, setSelectedDepartment] = useState("");
-  const [fromDate, setFromDate] = useState("");
-  const [toDate, setToDate] = useState("");
+  // Filtros (hidratados desde query params para sobrevivir recargas)
+  const [search, setSearch] = useState(searchParams?.search ?? "");
+  const [selectedCategory, setSelectedCategory] = useState<AuditCategory | "ALL">(
+    searchParams?.category ?? "ALL",
+  );
+  const [selectedDepartment, setSelectedDepartment] = useState(searchParams?.departmentId ?? "");
+  const [fromDate, setFromDate] = useState(searchParams?.from ?? "");
+  const [toDate, setToDate] = useState(searchParams?.to ?? "");
+
+  const handleTabChange = (value: string) => {
+    const nextTab: AuditViewTab = value === "sessions" ? "sessions" : "events";
+    setLocalTab(nextTab);
+    onSearchChange?.({ tab: nextTab });
+  };
+
+  const handleCategoryChange = (value: AuditCategory | "ALL") => {
+    setSelectedCategory(value);
+    onSearchChange?.({ category: value === "ALL" ? undefined : value });
+  };
+
+  const handleDepartmentChange = (value: string) => {
+    setSelectedDepartment(value);
+    onSearchChange?.({ departmentId: value || undefined });
+  };
 
   const fetchEvents = async (
     cursor?: string,
@@ -129,18 +162,29 @@ export function AuditLogView() {
   };
 
   useEffect(() => {
+    if (activeTab !== "events") return;
     void fetchEvents();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedCategory, selectedDepartment]);
+  }, [activeTab, selectedCategory, selectedDepartment]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (fromDate && toDate && fromDate > toDate) {
+      toast.error("La fecha 'Desde' no puede ser posterior a 'Hasta'");
+      return;
+    }
+    onSearchChange?.({
+      search: search.trim() || undefined,
+      from: fromDate || undefined,
+      to: toDate || undefined,
+    });
     void fetchEvents();
   };
 
   const handleClearDates = () => {
     setFromDate("");
     setToDate("");
+    onSearchChange?.({ from: undefined, to: undefined });
     void fetchEvents(undefined, false, { from: "", to: "" });
   };
 
@@ -170,7 +214,7 @@ export function AuditLogView() {
       </div>
 
       {/* Tabs Principales de Auditoría */}
-      <Tabs defaultValue="events" className="space-y-6">
+      <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-6">
         <TabsList className="grid grid-cols-2 max-w-md">
           <TabsTrigger value="events" className="gap-2">
             <Activity className="size-4" />
@@ -226,7 +270,7 @@ export function AuditLogView() {
 
               <select
                 value={selectedCategory}
-                onChange={(e) => setSelectedCategory(e.target.value as AuditCategory | "ALL")}
+                onChange={(e) => handleCategoryChange(e.target.value as AuditCategory | "ALL")}
                 className="text-xs px-3 py-2 border border-border rounded-lg bg-background font-medium outline-none focus:ring-2 focus:ring-primary/20"
               >
                 <option value="ALL">Todas las Categorías</option>
@@ -238,7 +282,7 @@ export function AuditLogView() {
 
               <select
                 value={selectedDepartment}
-                onChange={(e) => setSelectedDepartment(e.target.value)}
+                onChange={(e) => handleDepartmentChange(e.target.value)}
                 className="text-xs px-3 py-2 border border-border rounded-lg bg-background font-medium outline-none focus:ring-2 focus:ring-primary/20"
               >
                 <option value="">Todas las Áreas</option>
@@ -514,7 +558,7 @@ export function AuditLogView() {
         </TabsContent>
 
         <TabsContent value="sessions" className="space-y-6">
-          <AuditSessionsTab />
+          <AuditSessionsTab searchParams={searchParams} onSearchChange={onSearchChange} />
         </TabsContent>
       </Tabs>
     </div>

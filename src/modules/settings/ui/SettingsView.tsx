@@ -199,10 +199,23 @@ const DEFAULT_OLLAMA_MODELS: ListAiModelsResult = {
   ],
 };
 
-export function SettingsView() {
+export type SettingsTab = "channels" | "ai" | "network" | "coverage" | "telegram" | "session";
+
+type SettingsViewProps = {
+  activeTab?: SettingsTab;
+  onTabChange?: (tab: SettingsTab) => void;
+};
+
+export function SettingsView({ activeTab, onTabChange }: SettingsViewProps = {}) {
   const session = useSession();
   const isAdmin = session?.role === "admin";
-  const defaultTab = isAdmin ? "channels" : "network";
+  const defaultTab: SettingsTab = isAdmin ? "channels" : "network";
+  const resolvedTab: SettingsTab =
+    activeTab && (isAdmin || activeTab === "network" || activeTab === "coverage")
+      ? activeTab
+      : defaultTab;
+  const [localTab, setLocalTab] = useState<SettingsTab>(resolvedTab);
+  const currentTab: SettingsTab = activeTab ? resolvedTab : localTab;
   const [loading, setLoading] = useState(true);
   const [savingChannels, setSavingChannels] = useState(false);
   const [savingAi, setSavingAi] = useState(false);
@@ -465,7 +478,15 @@ export function SettingsView() {
       </div>
 
       {/* Tabs Principales de Configuración */}
-      <Tabs defaultValue={defaultTab} className="space-y-6">
+      <Tabs
+        value={currentTab}
+        onValueChange={(value) => {
+          const next = value as SettingsTab;
+          setLocalTab(next);
+          onTabChange?.(next);
+        }}
+        className="space-y-6"
+      >
         <TabsList
           className={`grid ${isAdmin ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 max-w-5xl h-auto" : "grid-cols-2 max-w-xl"}`}
         >
