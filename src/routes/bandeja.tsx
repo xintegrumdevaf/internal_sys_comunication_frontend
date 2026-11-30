@@ -12,6 +12,7 @@ type BandejaSearch = {
   status?: ConversationStatus;
   tab?: InboxTab;
   filter?: "unassigned" | "unattended";
+  search?: string;
 };
 
 const VALID_TABS: readonly InboxTab[] = [
@@ -52,6 +53,10 @@ export const Route = createFileRoute("/bandeja")({
       status: typeof search.status === "string" ? (search.status as ConversationStatus) : undefined,
       tab: resolvedTab,
       filter: rawFilter === "unassigned" || rawFilter === "unattended" ? rawFilter : undefined,
+      search:
+        typeof search.search === "string" && search.search.trim().length > 0
+          ? search.search.trim()
+          : undefined,
     };
   },
   component: BandejaPage,
@@ -59,7 +64,7 @@ export const Route = createFileRoute("/bandeja")({
 
 function BandejaPage() {
   const navigate = Route.useNavigate();
-  const { conversationId, departmentId, agentId, status, tab } = Route.useSearch();
+  const { conversationId, departmentId, agentId, status, tab, search } = Route.useSearch();
   const initialTab: InboxTab = tab ?? (status as InboxTab) ?? "open";
 
   const handleClearInitialConversation = useCallback(() => {
@@ -74,13 +79,14 @@ function BandejaPage() {
   }, [conversationId, navigate]);
 
   const handleFilterChange = useCallback(
-    (filters: { departmentId?: string; agentId?: string; tab?: InboxTab }) => {
+    (filters: { departmentId?: string; agentId?: string; tab?: InboxTab; search?: string }) => {
       void navigate({
         search: (prev) => ({
           ...prev,
           departmentId: filters.departmentId || undefined,
           agentId: filters.agentId || undefined,
           tab: filters.tab,
+          search: filters.search?.trim() || undefined,
         }),
         replace: true,
       });
@@ -95,6 +101,7 @@ function BandejaPage() {
         initialAgentId={agentId}
         initialConversationId={conversationId}
         initialTab={initialTab}
+        initialSearch={search}
         onClearInitialConversation={handleClearInitialConversation}
         onFilterChange={handleFilterChange}
       />

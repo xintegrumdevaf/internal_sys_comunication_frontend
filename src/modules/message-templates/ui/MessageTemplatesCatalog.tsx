@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import {
   Eye,
   Grid,
@@ -24,6 +25,7 @@ import { useMessageTemplates } from "@/modules/message-templates/application/use
 import type {
   MessageTemplate,
   TemplateCategory,
+  TemplateStatus,
 } from "@/modules/message-templates/domain/message-template";
 import {
   templateCategoryLabel,
@@ -32,7 +34,21 @@ import {
 import { MessageTemplateDetailModal } from "./MessageTemplateDetailModal";
 import { MessageTemplateFormDialog } from "./MessageTemplateFormDialog";
 
-export function MessageTemplatesCatalog() {
+export type TemplatesUrlSearchParams = {
+  search?: string;
+  templateCategory?: TemplateCategory;
+  connectionId?: string;
+  templateStatus?: TemplateStatus;
+  view?: "list" | "grid";
+};
+
+export function MessageTemplatesCatalog({
+  searchParams,
+  onSearchChange,
+}: {
+  searchParams?: TemplatesUrlSearchParams;
+  onSearchChange?: (patch: Partial<TemplatesUrlSearchParams>) => void;
+} = {}) {
   const {
     loading,
     submitting,
@@ -54,7 +70,37 @@ export function MessageTemplatesCatalog() {
     deleteTemplate,
     syncing,
     syncTemplates,
-  } = useMessageTemplates();
+  } = useMessageTemplates({
+    initialFilters: searchParams
+      ? {
+          search: searchParams.search ?? "",
+          category: searchParams.templateCategory ?? "",
+          connectionId: searchParams.connectionId ?? "",
+          status: searchParams.templateStatus ?? "",
+        }
+      : undefined,
+    initialViewMode: searchParams?.view,
+  });
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      onSearchChange?.({
+        search: filters.search.trim() || undefined,
+        templateCategory: filters.category || undefined,
+        connectionId: filters.connectionId || undefined,
+        templateStatus: filters.status || undefined,
+        view: viewMode,
+      });
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [
+    filters.search,
+    filters.category,
+    filters.connectionId,
+    filters.status,
+    viewMode,
+    onSearchChange,
+  ]);
 
   const CategoryIcon = ({ category }: { category: TemplateCategory }) => {
     switch (category) {

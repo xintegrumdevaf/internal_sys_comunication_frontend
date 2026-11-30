@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AlertCircle, BarChart3, Briefcase, Users } from "lucide-react";
 import { useAnalyticsCustomers, useAnalyticsDashboard } from "../application/use-analytics";
 import {
   type AgentPerformanceDto,
+  type AnalyticsCaseAttentionMode,
   type AnalyticsFilterParams,
   calculatePresetDates,
 } from "../domain/analytics.types";
@@ -22,16 +23,47 @@ import { ResolutionFunnelChart } from "./ResolutionFunnelChart";
 import { RootCausesChart } from "./RootCausesChart";
 import { FcrQualityCard } from "./FcrQualityCard";
 
-type AnalyticsViewTab = "summary" | "cases" | "customers";
+export type AnalyticsViewTab = "summary" | "cases" | "customers";
 
-export function AnalyticsDashboard() {
-  // Inicializamos con el rango de los últimos 30 días por defecto
+export type AnalyticsUrlSearchParams = {
+  tab?: AnalyticsViewTab;
+  from?: string;
+  to?: string;
+  departmentId?: string;
+  search?: string;
+  agentId?: string;
+  caseStatus?: string;
+  attentionMode?: AnalyticsCaseAttentionMode;
+  page?: number;
+  pageSize?: number;
+};
+
+type AnalyticsDashboardProps = {
+  searchParams?: AnalyticsUrlSearchParams;
+  onSearchChange?: (patch: Partial<AnalyticsUrlSearchParams>) => void;
+};
+
+export function AnalyticsDashboard({ searchParams, onSearchChange }: AnalyticsDashboardProps = {}) {
+  // Inicializamos desde query params (o rango de 30 días por defecto)
   const [filters, setFilters] = useState<AnalyticsFilterParams>(() => {
-    const { from, to } = calculatePresetDates("30d");
-    return { from, to };
+    const defaults = calculatePresetDates("30d");
+    return {
+      from: searchParams?.from ?? defaults.from,
+      to: searchParams?.to ?? defaults.to,
+      departmentId: searchParams?.departmentId,
+    };
   });
 
-  const [activeTab, setActiveTab] = useState<AnalyticsViewTab>("summary");
+  const [activeTab, setActiveTab] = useState<AnalyticsViewTab>(searchParams?.tab ?? "summary");
+
+  useEffect(() => {
+    onSearchChange?.({
+      tab: activeTab,
+      from: filters.from,
+      to: filters.to,
+      departmentId: filters.departmentId,
+    });
+  }, [activeTab, filters.from, filters.to, filters.departmentId, onSearchChange]);
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [selectedAgent, setSelectedAgent] = useState<AgentPerformanceDto | null>(null);
@@ -224,9 +256,23 @@ export function AnalyticsDashboard() {
         </>
       )}
 
-      {activeTab === "cases" && <AttendedCasesTable filters={filters} agents={agents} />}
+      {activeTab === "cases" && (
+        <AttendedCasesTable
+          filters={filters}
+          agents={agents}
+          searchParams={searchParams}
+          onSearchChange={onSearchChange}
+        />
+      )}
 
-      {activeTab === "customers" && <AttendedCustomersTable filters={filters} agents={agents} />}
+      {activeTab === "customers" && (
+        <AttendedCustomersTable
+          filters={filters}
+          agents={agents}
+          searchParams={searchParams}
+          onSearchChange={onSearchChange}
+        />
+      )}
 
       {/* Drawer Lateral: Últimos Casos de un Agente */}
       <AgentRecentCasesDrawer

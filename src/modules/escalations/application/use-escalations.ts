@@ -10,11 +10,14 @@ import { useSession } from "@/modules/identity/application/use-session";
 import { getCaseSummary, getCaseTimeline } from "@/modules/cases/infrastructure/case.gateway";
 import type { CaseSummaryDto, CaseTimelineEntryDto } from "@/modules/cases/domain/case";
 
-export function useEscalations(initialDepartmentId?: string) {
+export function useEscalations(
+  initialDepartmentId?: string,
+  initialOpts?: { status?: EscalationStatus; triage?: boolean },
+) {
   const session = useSession();
   const [departmentId, setDepartmentId] = useState(initialDepartmentId ?? "");
-  const [triage, setTriage] = useState(false);
-  const [status, setStatus] = useState<EscalationStatus | "">("");
+  const [triage, setTriage] = useState(Boolean(initialOpts?.triage));
+  const [status, setStatus] = useState<EscalationStatus | "">(initialOpts?.status ?? "");
   const [escalations, setEscalations] = useState<EscalationDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [draining, setDraining] = useState(false);

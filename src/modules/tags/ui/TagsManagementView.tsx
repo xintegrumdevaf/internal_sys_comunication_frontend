@@ -27,10 +27,31 @@ import {
 } from "../infrastructure/tags.storage";
 import { tagsGateway } from "../infrastructure/tags.gateway";
 
-export function TagsManagementView() {
+export type TagsUrlSearchParams = {
+  search?: string;
+  view?: "list" | "grid";
+};
+
+export function TagsManagementView({
+  searchParams,
+  onSearchChange,
+}: {
+  searchParams?: TagsUrlSearchParams;
+  onSearchChange?: (patch: Partial<TagsUrlSearchParams>) => void;
+} = {}) {
   const [tags, setTags] = useState<TagItem[]>([]);
-  const [search, setSearch] = useState("");
-  const [viewMode, setViewMode] = useState<"list" | "grid">("list");
+  const [search, setSearch] = useState(searchParams?.search ?? "");
+  const [viewMode, setViewMode] = useState<"list" | "grid">(searchParams?.view ?? "list");
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      onSearchChange?.({
+        search: search.trim() || undefined,
+        view: viewMode,
+      });
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [search, viewMode, onSearchChange]);
 
   // Ref para el selector de color nativo (Pipeta / Eyedropper)
   const colorInputRef = useRef<HTMLInputElement>(null);

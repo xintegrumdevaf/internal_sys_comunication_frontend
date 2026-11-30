@@ -21,14 +21,37 @@ import { QuickReplyFormModal } from "@/components/quick-replies/QuickReplyFormMo
 import { useDepartmentsQuery, useSession } from "@/modules/identity/application/use-session";
 import { toast } from "sonner";
 
-export function QuickRepliesManagementView() {
+export type QuickRepliesUrlSearchParams = {
+  search?: string;
+  departmentId?: string;
+};
+
+export function QuickRepliesManagementView({
+  searchParams,
+  onSearchChange,
+}: {
+  searchParams?: QuickRepliesUrlSearchParams;
+  onSearchChange?: (patch: Partial<QuickRepliesUrlSearchParams>) => void;
+} = {}) {
   const session = useSession();
   const { data: departments = [] } = useDepartmentsQuery();
 
   const [replies, setReplies] = useState<QuickReply[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
-  const [selectedDeptFilter, setSelectedDeptFilter] = useState<string>("all");
+  const [search, setSearch] = useState(searchParams?.search ?? "");
+  const [selectedDeptFilter, setSelectedDeptFilter] = useState<string>(
+    searchParams?.departmentId ?? "all",
+  );
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      onSearchChange?.({
+        search: search.trim() || undefined,
+        departmentId: selectedDeptFilter === "all" ? undefined : selectedDeptFilter,
+      });
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [search, selectedDeptFilter, onSearchChange]);
 
   // Estado del modal de creación / edición
   const [isModalOpen, setIsModalOpen] = useState(false);

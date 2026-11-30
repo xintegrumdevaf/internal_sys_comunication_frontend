@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { AlertOctagon, ArrowRight, LifeBuoy, RefreshCw, Zap } from "lucide-react";
 import { CaseSummaryDialog } from "@/modules/cases/ui/CaseSummaryDialog";
@@ -7,7 +8,24 @@ import { useDepartmentsQuery, useDirectoryUsers } from "@/modules/identity/appli
 import { EscalationsMetrics } from "./EscalationsMetrics";
 import { EscalationsTable } from "./EscalationsTable";
 
-export function EscalationsBoard({ initialDepartmentId }: { initialDepartmentId?: string } = {}) {
+export type EscalationsUrlSearchParams = {
+  departmentId?: string;
+  escalationStatus?: EscalationStatus;
+  triage?: boolean;
+  search?: string;
+  page?: number;
+  pageSize?: number;
+};
+
+export function EscalationsBoard({
+  initialDepartmentId,
+  searchParams,
+  onSearchChange,
+}: {
+  initialDepartmentId?: string;
+  searchParams?: EscalationsUrlSearchParams;
+  onSearchChange?: (patch: Partial<EscalationsUrlSearchParams>) => void;
+} = {}) {
   const navigate = useNavigate();
   const { data: departments = [] } = useDepartmentsQuery();
   const directory = useDirectoryUsers();
@@ -30,7 +48,18 @@ export function EscalationsBoard({ initialDepartmentId }: { initialDepartmentId?
     setSummaryFor,
     openSummary,
     claim,
-  } = useEscalations(initialDepartmentId);
+  } = useEscalations(initialDepartmentId ?? searchParams?.departmentId, {
+    status: searchParams?.escalationStatus,
+    triage: searchParams?.triage,
+  });
+
+  useEffect(() => {
+    onSearchChange?.({
+      departmentId: departmentId || undefined,
+      escalationStatus: status || undefined,
+      triage: triage || undefined,
+    });
+  }, [departmentId, status, triage, onSearchChange]);
 
   const isSupervisor = session?.role === "manager" || session?.role === "admin";
   const pendingCount = escalations.filter((e) => e.status === "PENDING").length;
@@ -125,6 +154,10 @@ export function EscalationsBoard({ initialDepartmentId }: { initialDepartmentId?
         busy={busy}
         directory={directory}
         departments={departments}
+        initialSearch={searchParams?.search}
+        initialPage={searchParams?.page}
+        initialPageSize={searchParams?.pageSize}
+        onTableParamsChange={(tablePatch) => onSearchChange?.(tablePatch)}
         onOpenSummary={openSummary}
         onClaim={claim}
       />

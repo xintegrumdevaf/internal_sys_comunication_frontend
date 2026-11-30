@@ -53,10 +53,26 @@ function toIsoEnd(dateYmd: string): string | undefined {
 const PENDING_POLL_MS = 15_000;
 const FULL_RELOAD_EVERY_N = 3;
 
-export function useQualityBoard(opts?: { pausePolling?: boolean }) {
+export function useQualityBoard(opts?: {
+  pausePolling?: boolean;
+  initialFilterOverrides?: Partial<QualityBoardFilters>;
+}) {
   const pausePolling = opts?.pausePolling === true;
   const session = useSession();
-  const [filters, setFilters] = useState<QualityBoardFilters>(initialFilters);
+  const [filters, setFilters] = useState<QualityBoardFilters>(() => {
+    const base = initialFilters();
+    const ov = opts?.initialFilterOverrides;
+    if (!ov) return base;
+    return {
+      from: ov.from || base.from,
+      to: ov.to || base.to,
+      departmentId: ov.departmentId ?? base.departmentId,
+      agentId: ov.agentId ?? base.agentId,
+      status: ov.status ?? base.status,
+      minScore: ov.minScore ?? base.minScore,
+      maxScore: ov.maxScore ?? base.maxScore,
+    };
+  });
   const [stats, setStats] = useState<AgentQualityStatsDto[]>([]);
   const [reviews, setReviews] = useState<QualityReviewDto[]>([]);
   const [pendingCount, setPendingCount] = useState(0);

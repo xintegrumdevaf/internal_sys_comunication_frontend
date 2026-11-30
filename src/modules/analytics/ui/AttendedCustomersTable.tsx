@@ -1,6 +1,7 @@
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Users, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Search, X } from "lucide-react";
 import type { AgentPerformanceDto, AnalyticsFilterParams } from "../domain/analytics.types";
+import type { AnalyticsUrlSearchParams } from "./AnalyticsDashboard";
 import { useAnalyticsCustomers } from "../application/use-analytics";
 import {
   formatCaseStatus,
@@ -11,6 +12,8 @@ import {
 interface AttendedCustomersTableProps {
   filters: AnalyticsFilterParams;
   agents: AgentPerformanceDto[];
+  searchParams?: AnalyticsUrlSearchParams;
+  onSearchChange?: (patch: Partial<AnalyticsUrlSearchParams>) => void;
 }
 
 function formatDateTime(iso?: string | null): string {
@@ -25,12 +28,29 @@ function formatDateTime(iso?: string | null): string {
   });
 }
 
-export function AttendedCustomersTable({ filters, agents }: AttendedCustomersTableProps) {
-  const [search, setSearch] = useState("");
-  const [agentId, setAgentId] = useState("");
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(25);
+export function AttendedCustomersTable({
+  filters,
+  agents,
+  searchParams,
+  onSearchChange,
+}: AttendedCustomersTableProps) {
+  const [search, setSearch] = useState(searchParams?.search ?? "");
+  const [agentId, setAgentId] = useState(searchParams?.agentId ?? "");
+  const [page, setPage] = useState(searchParams?.page ?? 1);
+  const [pageSize, setPageSize] = useState(searchParams?.pageSize ?? 25);
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      onSearchChange?.({
+        search: search.trim() || undefined,
+        agentId: agentId || undefined,
+        page,
+        pageSize,
+      });
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [search, agentId, page, pageSize, onSearchChange]);
 
   const { data, isLoading, isFetching } = useAnalyticsCustomers({
     ...filters,

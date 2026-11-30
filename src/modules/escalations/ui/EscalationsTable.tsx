@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Search, ChevronLeft, ChevronRight, Inbox } from "lucide-react";
 import type { EscalationDto } from "@/modules/escalations/domain/escalation";
 import { EscalationRowItem } from "./EscalationRowItem";
@@ -9,6 +9,10 @@ export type EscalationsTableProps = {
   busy: boolean;
   directory: Array<{ id: string; name: string }>;
   departments: Array<{ id: string; name: string }>;
+  initialSearch?: string;
+  initialPage?: number;
+  initialPageSize?: number;
+  onTableParamsChange?: (patch: { search?: string; page?: number; pageSize?: number }) => void;
   onOpenSummary: (escalation: EscalationDto) => void;
   onClaim: (escalation: EscalationDto) => void;
 };
@@ -19,12 +23,27 @@ export function EscalationsTable({
   busy,
   directory,
   departments,
+  initialSearch,
+  initialPage,
+  initialPageSize,
+  onTableParamsChange,
   onOpenSummary,
   onClaim,
 }: EscalationsTableProps) {
-  const [searchTerm, setSearchTerm] = useState("");
-  const [pageSize, setPageSize] = useState(10);
-  const [page, setPage] = useState(1);
+  const [searchTerm, setSearchTerm] = useState(initialSearch ?? "");
+  const [pageSize, setPageSize] = useState(initialPageSize ?? 10);
+  const [page, setPage] = useState(initialPage ?? 1);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      onTableParamsChange?.({
+        search: searchTerm.trim() || undefined,
+        page,
+        pageSize,
+      });
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchTerm, page, pageSize, onTableParamsChange]);
 
   const deptMap = useMemo(() => new Map(departments.map((d) => [d.id, d.name])), [departments]);
   const agentMap = useMemo(() => new Map(directory.map((a) => [a.id, a.name])), [directory]);

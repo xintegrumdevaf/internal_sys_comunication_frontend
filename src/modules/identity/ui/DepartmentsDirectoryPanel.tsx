@@ -48,7 +48,13 @@ function toCaseItemForms(cases: DepartmentCase[]): CaseItemForm[] {
   }));
 }
 
-export function DepartmentsDirectoryPanel() {
+export function DepartmentsDirectoryPanel({
+  initialSearch,
+  onSearchChange,
+}: {
+  initialSearch?: string;
+  onSearchChange?: (search: string) => void;
+} = {}) {
   const { data: departments = [] } = useDepartmentsQuery();
   const {
     busy,
@@ -66,8 +72,15 @@ export function DepartmentsDirectoryPanel() {
     JSON.stringify(emptyForm),
   );
   const [deletedCaseIds, setDeletedCaseIds] = useState<string[]>([]);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch ?? "");
   const [autoSlugEnabled, setAutoSlugEnabled] = useState(true);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      onSearchChange?.(search);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [search, onSearchChange]);
 
   const [casesCache, setCasesCache] = useState<Record<string, DepartmentCase[]>>({});
 

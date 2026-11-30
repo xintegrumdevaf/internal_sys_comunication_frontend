@@ -142,8 +142,14 @@ export type Props = {
   initialStatus?: ConversationStatus;
   initialTab?: InboxTab;
   initialFilter?: "unassigned" | "unattended";
+  initialSearch?: string;
   onClearInitialConversation?: () => void;
-  onFilterChange?: (filters: { departmentId?: string; agentId?: string; tab?: InboxTab }) => void;
+  onFilterChange?: (filters: {
+    departmentId?: string;
+    agentId?: string;
+    tab?: InboxTab;
+    search?: string;
+  }) => void;
 };
 
 const STATUS_TABS: { value: ConversationStatus; label: string }[] = [
@@ -216,6 +222,7 @@ export function OperationalInbox({
   initialStatus,
   initialTab,
   initialFilter,
+  initialSearch,
   onClearInitialConversation,
   onFilterChange,
 }: Props) {
@@ -294,14 +301,25 @@ export function OperationalInbox({
     }
   }, [initialTab]);
 
-  // Notificar al contenedor para conservar filtros en la URL al recargar con F5
+  const [search, setSearch] = useState(initialSearch ?? "");
+  const [debouncedUrlSearch, setDebouncedUrlSearch] = useState(initialSearch ?? "");
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedUrlSearch(search.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  // Notificar al contenedor para conservar filtros y búsqueda en la URL al recargar con F5
   useEffect(() => {
     onFilterChange?.({
       departmentId,
-      agentId: agentFilter === "all" || agentFilter === "mine" ? undefined : agentFilter,
+      agentId: agentFilter === "all" ? undefined : agentFilter,
       tab: activeTab,
+      search: debouncedUrlSearch || undefined,
     });
-  }, [departmentId, agentFilter, activeTab, onFilterChange]);
+  }, [departmentId, agentFilter, activeTab, debouncedUrlSearch, onFilterChange]);
 
   // Filtrar agentes según el departamento activo en pantalla
   const visibleAgents = useMemo(() => {
@@ -337,7 +355,6 @@ export function OperationalInbox({
         : activeTab === "closed"
           ? "closed"
           : "open";
-  const [search, setSearch] = useState("");
   const [deepSearchResults, setDeepSearchResults] = useState<ConversationDto[]>([]);
   const [isSearchingServer, setIsSearchingServer] = useState(false);
 

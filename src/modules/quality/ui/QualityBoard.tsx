@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ShieldCheck, Loader2 } from "lucide-react";
 import { useDepartmentsQuery, useDirectoryUsers } from "@/modules/identity/application/use-session";
 import {
   highFindingCount,
   isMessageAnalysisComplete,
+  type QualityReviewStatus,
 } from "@/modules/quality/domain/quality-review";
 import { useQualityBoard } from "@/modules/quality/application/use-quality-board";
 import {
@@ -19,12 +20,27 @@ import { QualityReviewsTable } from "@/modules/quality/ui/QualityReviewsTable";
 import { useSlaConfig } from "@/modules/sla/application/use-sla-config";
 import { SlaSettingsModal } from "@/modules/sla/ui/SlaSettingsModal";
 
+export type QualityUrlSearchParams = {
+  reviewId?: string;
+  from?: string;
+  to?: string;
+  departmentId?: string;
+  agentId?: string;
+  qualityStatus?: QualityReviewStatus;
+  minScore?: string;
+  maxScore?: string;
+};
+
 export function QualityBoard({
   reviewId,
+  searchParams,
+  onSearchChange,
   onSelectReview,
   onClearReview,
 }: {
   reviewId?: string;
+  searchParams?: QualityUrlSearchParams;
+  onSearchChange?: (patch: Partial<QualityUrlSearchParams>) => void;
   onSelectReview: (id: string) => void;
   onClearReview: () => void;
 }) {
@@ -48,7 +64,41 @@ export function QualityBoard({
     analyzeChat,
     analyzePendingChats,
     reanalyzeAllChats,
-  } = useQualityBoard({ pausePolling: Boolean(reviewId) });
+  } = useQualityBoard({
+    pausePolling: Boolean(reviewId),
+    initialFilterOverrides: searchParams
+      ? {
+          from: searchParams.from,
+          to: searchParams.to,
+          departmentId: searchParams.departmentId,
+          agentId: searchParams.agentId,
+          status: searchParams.qualityStatus,
+          minScore: searchParams.minScore,
+          maxScore: searchParams.maxScore,
+        }
+      : undefined,
+  });
+
+  useEffect(() => {
+    onSearchChange?.({
+      from: filters.from || undefined,
+      to: filters.to || undefined,
+      departmentId: filters.departmentId || undefined,
+      agentId: filters.agentId || undefined,
+      qualityStatus: filters.status || undefined,
+      minScore: filters.minScore || undefined,
+      maxScore: filters.maxScore || undefined,
+    });
+  }, [
+    filters.from,
+    filters.to,
+    filters.departmentId,
+    filters.agentId,
+    filters.status,
+    filters.minScore,
+    filters.maxScore,
+    onSearchChange,
+  ]);
 
   const isAdmin = session?.role === "admin";
   const agentName = (agentId: string) => {

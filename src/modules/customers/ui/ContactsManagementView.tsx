@@ -34,23 +34,52 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 
-export function ContactsManagementView() {
+export type ContactsUrlSearchParams = {
+  search?: string;
+  tagFilter?: "WITH_TAGS" | "NO_TAGS";
+  tagId?: string;
+  date?: string;
+  view?: "list" | "grid";
+  page?: number;
+};
+
+type ContactsManagementViewProps = {
+  searchParams?: ContactsUrlSearchParams;
+  onSearchChange?: (patch: Partial<ContactsUrlSearchParams>) => void;
+};
+
+export function ContactsManagementView({
+  searchParams,
+  onSearchChange,
+}: ContactsManagementViewProps = {}) {
   const navigate = useNavigate();
 
   // Estados de datos
   const [customers, setCustomers] = useState<CustomerDto[]>([]);
   const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(searchParams?.page ?? 1);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(false);
 
-  // Filtros
-  const [search, setSearch] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [tagFilter, setTagFilter] = useState<string>("ALL");
-  const [tagIdFilter, setTagIdFilter] = useState<string>("ALL");
-  const [viewMode, setViewMode] = useState<"list" | "grid">("list");
-  const [dateFilter, setDateFilter] = useState<string>("");
+  // Filtros (hidratados desde query params de URL)
+  const [search, setSearch] = useState(searchParams?.search ?? "");
+  const [debouncedSearch, setDebouncedSearch] = useState(searchParams?.search ?? "");
+  const [tagFilter, setTagFilter] = useState<string>(searchParams?.tagFilter ?? "ALL");
+  const [tagIdFilter, setTagIdFilter] = useState<string>(searchParams?.tagId ?? "ALL");
+  const [viewMode, setViewMode] = useState<"list" | "grid">(searchParams?.view ?? "list");
+  const [dateFilter, setDateFilter] = useState<string>(searchParams?.date ?? "");
+
+  // Sincronizar filtros y paginación con la URL para sobrevivir F5
+  useEffect(() => {
+    onSearchChange?.({
+      search: debouncedSearch || undefined,
+      tagFilter: tagFilter === "WITH_TAGS" || tagFilter === "NO_TAGS" ? tagFilter : undefined,
+      tagId: tagIdFilter !== "ALL" ? tagIdFilter : undefined,
+      date: dateFilter || undefined,
+      view: viewMode,
+      page,
+    });
+  }, [debouncedSearch, tagFilter, tagIdFilter, dateFilter, viewMode, page, onSearchChange]);
 
   // Catálogo de tags para el dropdown
   const [availableTags, setAvailableTags] = useState<TagItem[]>([]);

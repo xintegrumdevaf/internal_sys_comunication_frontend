@@ -1,16 +1,19 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Briefcase, ChevronLeft, ChevronRight, Search, X, ArrowRightLeft } from "lucide-react";
 import type {
   AgentPerformanceDto,
   AnalyticsCaseAttentionMode,
   AnalyticsFilterParams,
 } from "../domain/analytics.types";
+import type { AnalyticsUrlSearchParams } from "./AnalyticsDashboard";
 import { useAnalyticsCases } from "../application/use-analytics";
 import { formatWorkflow, formatEscalationReason } from "../domain/analytics-translations";
 
 interface AttendedCasesTableProps {
   filters: AnalyticsFilterParams;
   agents: AgentPerformanceDto[];
+  searchParams?: AnalyticsUrlSearchParams;
+  onSearchChange?: (patch: Partial<AnalyticsUrlSearchParams>) => void;
 }
 
 function formatDateTime(iso?: string | null): string {
@@ -76,13 +79,34 @@ function formatStatusBadge(status: string): { label: string; cls: string } {
   }
 }
 
-export function AttendedCasesTable({ filters, agents }: AttendedCasesTableProps) {
-  const [search, setSearch] = useState("");
-  const [agentId, setAgentId] = useState("");
-  const [status, setStatus] = useState("");
-  const [attentionMode, setAttentionMode] = useState<"" | AnalyticsCaseAttentionMode>("");
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(25);
+export function AttendedCasesTable({
+  filters,
+  agents,
+  searchParams,
+  onSearchChange,
+}: AttendedCasesTableProps) {
+  const [search, setSearch] = useState(searchParams?.search ?? "");
+  const [agentId, setAgentId] = useState(searchParams?.agentId ?? "");
+  const [status, setStatus] = useState(searchParams?.caseStatus ?? "");
+  const [attentionMode, setAttentionMode] = useState<"" | AnalyticsCaseAttentionMode>(
+    searchParams?.attentionMode ?? "",
+  );
+  const [page, setPage] = useState(searchParams?.page ?? 1);
+  const [pageSize, setPageSize] = useState(searchParams?.pageSize ?? 25);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      onSearchChange?.({
+        search: search.trim() || undefined,
+        agentId: agentId || undefined,
+        caseStatus: status || undefined,
+        attentionMode: attentionMode || undefined,
+        page,
+        pageSize,
+      });
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [search, agentId, status, attentionMode, page, pageSize, onSearchChange]);
 
   const { data, isLoading, isFetching } = useAnalyticsCases({
     ...filters,

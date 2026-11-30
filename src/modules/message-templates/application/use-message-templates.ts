@@ -118,12 +118,19 @@ const PENDING_POLL_INTERVAL_MS = 10_000;
 
 export type CreateTemplateResult = { success: boolean; error?: string };
 
-export function useMessageTemplates(opts?: { pausePolling?: boolean }) {
+export function useMessageTemplates(opts?: {
+  pausePolling?: boolean;
+  initialFilters?: Partial<MessageTemplateFilters>;
+  initialViewMode?: "list" | "grid";
+}) {
   const session = useSession();
   const pausePolling = opts?.pausePolling === true;
 
-  const [filters, setFilters] = useState<MessageTemplateFilters>(INITIAL_FILTERS);
-  const [viewMode, setViewMode] = useState<"list" | "grid">("list");
+  const [filters, setFilters] = useState<MessageTemplateFilters>(() => ({
+    ...INITIAL_FILTERS,
+    ...opts?.initialFilters,
+  }));
+  const [viewMode, setViewMode] = useState<"list" | "grid">(opts?.initialViewMode ?? "list");
   const [templates, setTemplates] = useState<MessageTemplate[]>([]);
   const [connections, setConnections] = useState<WabaConnectionDto[]>([]);
   const [loading, setLoading] = useState(true);

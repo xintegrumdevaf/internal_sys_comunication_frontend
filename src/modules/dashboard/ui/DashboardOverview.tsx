@@ -32,7 +32,7 @@ interface DashboardOverviewProps {
 }
 
 export function DashboardOverview({ initialFilters }: DashboardOverviewProps) {
-  const navigate = useNavigate();
+  const navigate = useNavigate({ from: "/" });
   const session = useSession();
   const isAdminOrSupervisor = session?.role === "admin" || session?.role === "manager";
 
