@@ -32,11 +32,12 @@ export function listConversations(
     userId?: string;
     status?: ConversationStatus;
   },
-  options?: { signal?: AbortSignal },
+  options?: { signal?: AbortSignal; background?: boolean },
 ): Promise<ConversationDto[]> {
   return apiGet<ConversationDto[]>("/api/conversations", {
     query: filter,
     signal: options?.signal,
+    background: options?.background,
   });
 }
 

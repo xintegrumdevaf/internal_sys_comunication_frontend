@@ -5,6 +5,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added & Changed
+- **Medidor visual dinámico de cupos y carga activa por agente en Conversaciones (`AgentCapacityMeter.tsx`, `AgentCapacityMeter.test.tsx`, `OperationalInbox.tsx`)**:
+  - Agregado `AgentCapacityMeter` en la barra superior de la bandeja operativa: muestra en tiempo real los clientes en atención humana activa (`HUMAN_ACTIVE` en conversación abierta sin agendamiento en espera) frente a la capacidad configurada por departamento (`maxConcurrentCases`), con barra/slots visuales, contador de cupos libres, desglose multi-cola y actualización inmediata al cerrar, resolver o poner en espera un caso.
 - **Eliminación de datos mock/demo en vistas de producción (`DepartmentsDirectoryPanel.tsx`, `DepartmentWorkspace.tsx`, `use-message-templates.ts`, `quality.gateway.ts`, `use-quality-review-detail.ts`, `QualityBoard.tsx`)**:
   - Removidos los fallbacks a `MOCK_FACTURACION_CASES` (y el botón *"Cargar 33 casos de prueba"*), `DEFAULT_TEMPLATES` / `DEFAULT_CONNECTIONS` en Plantillas Meta, y la inyección de `MOCK_LONG_QUALITY_REVIEW` / botón *"Probar Scroll (34 msgs)"* en Calidad; ahora todas las vistas muestran exclusivamente datos reales del backend.
 - **Corrección de conteo de casos catalogados en tabla de Departamentos (`DepartmentsTable.tsx`, `DepartmentsTable.test.tsx`)**:

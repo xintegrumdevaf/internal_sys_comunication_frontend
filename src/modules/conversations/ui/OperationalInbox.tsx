@@ -37,6 +37,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { MessageMediaBody } from "@/modules/conversations/ui/MessageMediaBody";
+import { AgentCapacityMeter } from "@/modules/conversations/ui/AgentCapacityMeter";
 import { InboxStatusTabs } from "./InboxStatusTabs";
 import { ConversationListItem, ConversationListItemSkeleton } from "./ConversationListItem";
 import { usePreservedListScroll } from "./use-preserved-list-scroll";
@@ -1544,6 +1545,34 @@ export function OperationalInbox({
             <ZernioSyncControl />
           </div>
         </div>
+
+        {(() => {
+          const targetAgent =
+            agentFilter !== "all" && agentFilter !== "mine" && agentFilter !== "unassigned"
+              ? directory.find((a) => a.id === agentFilter)
+              : null;
+          const capacityAgentId = targetAgent?.id ?? session?.id;
+          const showMeter =
+            Boolean(capacityAgentId) &&
+            (Boolean(targetAgent) || session?.role === "agent" || session?.role === "manager");
+          if (!showMeter || !capacityAgentId) return null;
+
+          return (
+            <AgentCapacityMeter
+              agentId={capacityAgentId}
+              agentLabel={targetAgent ? targetAgent.name : undefined}
+              primaryDepartmentId={
+                targetAgent ? targetAgent.primaryDepartmentId : session?.primaryDepartmentId
+              }
+              activeDepartmentIds={
+                targetAgent ? targetAgent.activeDepartmentIds : session?.activeDepartmentIds
+              }
+              departments={departments}
+              inboxConversations={conversations}
+              isFilteredOrNonOpenTab={backendStatus !== "open" || Boolean(inboxDepartmentId)}
+            />
+          );
+        })()}
       </div>
 
       <section className="grid grid-cols-12 lg:grid-rows-1 gap-4 flex-1 min-h-0 min-w-0 w-full">
