@@ -2,7 +2,6 @@ import React from "react";
 import { ChevronRight, Clock, LayoutDashboard, ShieldCheck, Sparkles } from "lucide-react";
 import type { Department, DepartmentCase } from "@/modules/identity/domain/department";
 import { departmentVisibilityLabel } from "@/modules/identity/domain/department";
-import { MOCK_FACTURACION_CASES } from "@/modules/identity/domain/department-mocks";
 import { Skeleton } from "@/components/ui/skeleton";
 
 interface DepartmentsTableProps {
@@ -88,9 +87,7 @@ export function DepartmentsTable({
                   </tr>
                 ))
               : departments.map((d) => {
-                  const isBilling = d.slug === "billing" || d.name.toLowerCase().includes("factur");
-                  const cases =
-                    casesCache[d.id] ?? (isBilling ? MOCK_FACTURACION_CASES : (d.cases ?? []));
+                  const cases = casesCache[d.id] ?? d.cases ?? [];
                   const casesCount = cases.length;
                   const isSelected = selectedDeptId === d.id;
 
