@@ -1,35 +1,64 @@
-import { apiGet, apiPatch, apiPost, ApiError } from "@/shared/http/http-client";
-import type { AgentDto } from "@/modules/identity/domain/agent";
+import {
+  apiGet,
+  apiPatch,
+  apiPost,
+  apiPut,
+  ApiError,
+  clearStoredAuthToken,
+} from "@/shared/http/http-client";
+import type { AgentAvailabilityStatus, AgentDto } from "@/modules/identity/domain/agent";
 import { normalizeAgent } from "@/modules/identity/infrastructure/normalize-agent";
+
+export type SessionLogoutReason = "manual" | "inactivity_timeout" | "tab_closed";
+
+export type SessionPolicyDto = {
+  inactivityTimeoutMinutes: number;
+  tabCloseGraceSeconds: number;
+};
 
 /**
  * Puerto de infraestructura para el login real (docs/spec/06_BACKEND_GAPS.md
- * §1.b) — `POST /api/auth/login` deja una cookie httpOnly; a partir de ahi
- * el navegador la manda solo en cada request (`credentials: "include"` en
- * http-client.ts), nunca la maneja este codigo directamente.
+ * §1.b) — `POST /api/auth/login` deja una cookie de sesión httpOnly y token de pestaña.
  */
 export async function login(email: string, password: string): Promise<AgentDto> {
   const agent = await apiPost<AgentDto>("/api/auth/login", { email, password });
   return normalizeAgent(agent);
 }
 
-export async function logout(): Promise<void> {
+export async function logout(reason: SessionLogoutReason = "manual"): Promise<void> {
   try {
-    await apiPost<void>("/api/auth/logout");
+    await apiPost<void>("/api/auth/logout", { reason });
   } finally {
-    if (typeof window !== "undefined") {
-      localStorage.removeItem("auth_token");
-    }
+    clearStoredAuthToken();
   }
+}
+
+export function sendSessionHeartbeat(): Promise<{ ok: boolean; at: string }> {
+  return apiPost<{ ok: boolean; at: string }>("/api/auth/heartbeat");
+}
+
+export function getSessionPolicy(): Promise<SessionPolicyDto> {
+  return apiGet<SessionPolicyDto>("/api/settings/session-policy", { background: true });
+}
+
+export function getAdminSessionPolicy(): Promise<SessionPolicyDto> {
+  return apiGet<SessionPolicyDto>("/api/admin/settings/session");
+}
+
+export function updateAdminSessionPolicy(
+  payload: Partial<SessionPolicyDto>,
+): Promise<SessionPolicyDto> {
+  return apiPut<SessionPolicyDto>("/api/admin/settings/session", payload);
 }
 
 /** Sesion actual segun la cookie real — null si no hay sesion (401/403). */
 export async function fetchCurrentAgent(): Promise<AgentDto | null> {
   try {
-    const agent = await apiGet<AgentDto>("/api/auth/me");
+    const agent = await apiGet<AgentDto>("/api/auth/me", { background: true });
     return normalizeAgent(agent);
   } catch (error) {
     if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+      clearStoredAuthToken();
       return null;
     }
     // Si fue un error de red o error de servidor (500), relanzamos el error
@@ -43,10 +72,11 @@ export function changePassword(currentPassword: string, newPassword: string): Pr
 }
 
 /**
- * Actualiza la disponibilidad del agente actual para entrar o salir del pool de auto-asignación.
- * `PATCH /api/auth/me/availability` con `{ autoAssignEnabled: boolean }`.
+ * Actualiza presencia (`availabilityStatus`) y/o asignación automática (`autoAssignEnabled` + colas).
+ * `PATCH /api/auth/me/availability`
  */
 export type UpdateAvailabilityPayload = {
+  availabilityStatus?: AgentAvailabilityStatus;
   autoAssignEnabled?: boolean;
   activeDepartmentIds?: string[];
 };

@@ -1,4 +1,5 @@
 import { resolveApiUrl } from "@/shared/http/api-base";
+import { getStoredAuthToken } from "@/shared/http/http-client";
 import type { RealtimeEvent } from "@/modules/realtime/domain/realtime-event";
 
 /**
@@ -31,7 +32,11 @@ export function connectRealtime(
     onConnectedChange?: (connected: boolean) => void;
   },
 ): () => void {
-  const es = new EventSource(resolveApiUrl(`/api/realtime?userId=${encodeURIComponent(userId)}`), {
+  const token = getStoredAuthToken();
+  const query = token
+    ? `userId=${encodeURIComponent(userId)}&token=${encodeURIComponent(token)}`
+    : `userId=${encodeURIComponent(userId)}`;
+  const es = new EventSource(resolveApiUrl(`/api/realtime?${query}`), {
     withCredentials: true,
   });
 

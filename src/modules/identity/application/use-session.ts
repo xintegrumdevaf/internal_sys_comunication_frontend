@@ -21,7 +21,7 @@ import { ApiError } from "@/shared/http/http-client";
 export function useAgentsQuery() {
   return useQuery({
     queryKey: ["agents"],
-    queryFn: listAgents,
+    queryFn: () => listAgents({ background: true }),
     staleTime: 30_000,
     refetchInterval: 60_000,
     retry: false, // sin sesion, esto falla (403) a proposito — no tiene sentido reintentar
@@ -100,7 +100,7 @@ export function useAuth() {
   });
 
   const logoutMutation = useMutation({
-    mutationFn: authGateway.logout,
+    mutationFn: (reason?: authGateway.SessionLogoutReason) => authGateway.logout(reason),
     onSuccess: () => {
       // Limpiar TODA la cache: nadie debe seguir viendo datos de la sesion
       // anterior (conversaciones, casos, etc.) tras cerrar sesion.
@@ -110,16 +110,15 @@ export function useAuth() {
 
   return {
     login: (email: string, password: string) => loginMutation.mutateAsync({ email, password }),
-    logout: () => logoutMutation.mutateAsync(),
+    logout: (reason?: authGateway.SessionLogoutReason) => logoutMutation.mutateAsync(reason),
     loggingIn: loginMutation.isPending,
     loginError: loginMutation.error instanceof Error ? loginMutation.error.message : null,
   };
 }
 
 /**
- * Hook para alternar la disponibilidad del agente actual (`autoAssignEnabled`)
- * conectándose a `PATCH /api/auth/me/availability` y manteniendo sincronizado
- * el estado global de la sesión y el directorio de agentes.
+ * Hook para gestionar presencia (`availabilityStatus`) y asignación automática
+ * (`autoAssignEnabled` + colas) de forma separada pero sincronizada con el backend.
  */
 export function useMyAvailability() {
   const queryClient = useQueryClient();
@@ -128,12 +127,27 @@ export function useMyAvailability() {
   const mutation = useMutation({
     mutationFn: (payload: boolean | authGateway.UpdateAvailabilityPayload) =>
       authGateway.updateMyAvailability(payload),
-    onSuccess: (updatedAgent) => {
+    onSuccess: (updatedAgent, variables) => {
       queryClient.setQueryData<AgentDto | null>(["session", "me"], updatedAgent);
       void queryClient.invalidateQueries({ queryKey: ["agents"] });
       void queryClient.invalidateQueries({ queryKey: ["session", "me"] });
+
+      if (typeof variables === "object" && variables.activeDepartmentIds !== undefined) {
+        toast.success("Colas de atención actualizadas");
+        return;
+      }
+      if (typeof variables === "object" && variables.availabilityStatus !== undefined) {
+        toast.success(
+          updatedAgent.availabilityStatus === "available"
+            ? "Estado actualizado: En línea"
+            : "Estado actualizado: En pausa (asignación automática desactivada)",
+        );
+        return;
+      }
       toast.success(
-        updatedAgent.autoAssignEnabled ? "Disponible para asignación" : "En pausa / Desconectado",
+        updatedAgent.autoAssignEnabled
+          ? "Asignación automática activada"
+          : "Asignación automática desactivada",
       );
     },
     onError: (err) => {
@@ -155,7 +169,9 @@ export function useMyAvailability() {
     }
     const nextList = [...currentActive];
     const shouldEnableAutoAssign =
-      nextList.length > 0 && !session.autoAssignEnabled ? true : undefined;
+      nextList.length > 0 && !session.autoAssignEnabled && session.availabilityStatus !== "paused"
+        ? true
+        : undefined;
 
     await mutation.mutateAsync({
       activeDepartmentIds: nextList,
@@ -163,14 +179,20 @@ export function useMyAvailability() {
         ? { autoAssignEnabled: shouldEnableAutoAssign }
         : {}),
     });
-    toast.success("Colas de atención actualizadas");
   };
 
+  const availabilityStatus =
+    session?.availabilityStatus ?? (session?.autoAssignEnabled ? "available" : "paused");
+
   return {
+    availabilityStatus,
     autoAssignEnabled: session?.autoAssignEnabled ?? false,
     activeDepartmentIds: session?.activeDepartmentIds ?? [],
-    setAvailability: (enabled: boolean) => mutation.mutateAsync(enabled),
-    toggleAvailability: () => mutation.mutateAsync(!session?.autoAssignEnabled),
+    setPresenceStatus: (status: "available" | "paused") =>
+      mutation.mutateAsync({ availabilityStatus: status }),
+    setAvailability: (enabled: boolean) => mutation.mutateAsync({ autoAssignEnabled: enabled }),
+    toggleAvailability: () =>
+      mutation.mutateAsync({ autoAssignEnabled: !session?.autoAssignEnabled }),
     toggleDepartmentQueue,
     updating: mutation.isPending,
   };

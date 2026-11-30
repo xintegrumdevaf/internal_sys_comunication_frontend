@@ -59,3 +59,46 @@ export interface AuditFilterParams {
   limit?: number;
   cursor?: string;
 }
+
+export type SessionLogoutReason =
+  "manual" | "tab_closed" | "inactivity_timeout" | "superseded" | "forced";
+
+export interface AgentSessionItem {
+  id: string;
+  agent: {
+    id: string;
+    name: string;
+    email: string | null;
+    role: string | null;
+  };
+  department: {
+    id: string;
+    name: string;
+  } | null;
+  status: "active" | "closed";
+  loggedInAt: string;
+  lastActivityAt: string;
+  loggedOutAt: string | null;
+  logoutReason: SessionLogoutReason | null;
+  durationSeconds: number;
+  ipAddress: string | null;
+  userAgent: string | null;
+}
+
+export interface AgentSessionStats {
+  activeCount: number;
+  closedCount: number;
+  inactivityExpiredCount: number;
+  avgDurationSeconds: number;
+}
+
+export interface AuditSessionsFilterParams {
+  departmentId?: string;
+  agentId?: string;
+  status?: "active" | "closed";
+  from?: string;
+  to?: string;
+  search?: string;
+  limit?: number;
+  cursor?: string;
+}

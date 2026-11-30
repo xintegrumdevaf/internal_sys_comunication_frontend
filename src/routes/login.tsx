@@ -2,7 +2,7 @@ import { ThemeToggle } from "@/shared/theme/ThemeToggle";
 import { GoTicketLogo } from "@/components/common/GoTicketLogo";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { ShieldCheck, LogIn, MessageCircle, Zap, Eye, EyeOff } from "lucide-react";
+import { ShieldCheck, LogIn, MessageCircle, Zap, Eye, EyeOff, Clock } from "lucide-react";
 import { useAuth, useSession } from "@/modules/identity/application/use-session";
 
 export const Route = createFileRoute("/login")({
@@ -21,6 +21,20 @@ function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+
+  const sessionNotice =
+    typeof window !== "undefined"
+      ? (() => {
+          const reason = new URLSearchParams(window.location.search).get("reason");
+          if (reason === "inactivity") {
+            return "Tu sesión se cerró automáticamente por inactividad. Vuelve a iniciar sesión para continuar atendiendo casos.";
+          }
+          if (reason === "tab_closed") {
+            return "Tu sesión anterior finalizó al cerrarse la pestaña. Inicia sesión nuevamente.";
+          }
+          return null;
+        })()
+      : null;
 
   useEffect(() => {
     if (session) navigate({ to: session.landing });
@@ -77,6 +91,13 @@ function LoginPage() {
               Usa el correo y la contraseña que te dio tu administrador.
             </p>
           </div>
+
+          {sessionNotice && (
+            <div className="mb-5 flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-300">
+              <Clock className="size-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+              <span>{sessionNotice}</span>
+            </div>
+          )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <label className="block text-xs space-y-1">

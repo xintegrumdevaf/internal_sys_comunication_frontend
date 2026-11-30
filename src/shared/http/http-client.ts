@@ -11,6 +11,17 @@ import { getApiBaseUrl, resolveApiUrl } from "@/shared/http/api-base";
  * peticion — nunca confia en lo que este cliente afirme.
  */
 
+export function getStoredAuthToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return sessionStorage.getItem("auth_token");
+}
+
+export function clearStoredAuthToken(): void {
+  if (typeof window === "undefined") return;
+  sessionStorage.removeItem("auth_token");
+  localStorage.removeItem("auth_token");
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -72,7 +83,8 @@ async function parseEnvelope<T>(res: Response, raw = false): Promise<T> {
     typeof body.token === "string" &&
     typeof window !== "undefined"
   ) {
-    localStorage.setItem("auth_token", body.token);
+    sessionStorage.setItem("auth_token", body.token);
+    localStorage.removeItem("auth_token");
   }
   return (body?.data ?? (json as T)) as T;
 }
@@ -87,6 +99,8 @@ export type RequestOptions = {
   signal?: AbortSignal;
   /** Tiempo máximo de espera en ms (por defecto 20000 ms; <= 0 desactiva timeout). */
   timeoutMs?: number;
+  /** Marca la petición como polling automático de fondo (no reinicia el temporizador de inactividad). */
+  background?: boolean;
 };
 
 const DEFAULT_TIMEOUT_MS = 20_000;
@@ -150,18 +164,21 @@ async function fetchWithTimeout(
   }
 }
 
-function buildHeaders(agentId?: string | null, isFormData = false): HeadersInit {
+function buildHeaders(
+  agentId?: string | null,
+  isFormData = false,
+  background = false,
+): HeadersInit {
   const headers: Record<string, string> = {};
   if (!isFormData) {
     headers["Content-Type"] = "application/json";
   }
-  if (typeof window !== "undefined") {
-    const token = localStorage.getItem("auth_token");
-    if (token) {
-      headers["Authorization"] = `Bearer ${token}`;
-    }
+  const token = getStoredAuthToken();
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
   }
   if (agentId) headers["x-agent-id"] = agentId;
+  if (background) headers["x-background-poll"] = "1";
   return headers;
 }
 
@@ -170,7 +187,7 @@ export async function apiGet<T>(path: string, options?: RequestOptions): Promise
   const res = await fetchWithTimeout(
     buildUrl(path, options?.query),
     {
-      headers: buildHeaders(options?.agentId),
+      headers: buildHeaders(options?.agentId, false, Boolean(options?.background)),
       credentials: "include",
     },
     options,
@@ -189,7 +206,7 @@ export async function apiPost<T>(
     resolveApiUrl(path),
     {
       method: "POST",
-      headers: buildHeaders(options?.agentId, isFormData),
+      headers: buildHeaders(options?.agentId, isFormData, Boolean(options?.background)),
       body: isFormData ? (body as FormData) : body === undefined ? undefined : JSON.stringify(body),
       credentials: "include",
     },
@@ -208,7 +225,7 @@ export async function apiPut<T>(
     resolveApiUrl(path),
     {
       method: "PUT",
-      headers: buildHeaders(options?.agentId),
+      headers: buildHeaders(options?.agentId, false, Boolean(options?.background)),
       body: body === undefined ? undefined : JSON.stringify(body),
       credentials: "include",
     },
@@ -227,7 +244,7 @@ export async function apiPatch<T>(
     resolveApiUrl(path),
     {
       method: "PATCH",
-      headers: buildHeaders(options?.agentId),
+      headers: buildHeaders(options?.agentId, false, Boolean(options?.background)),
       body: body === undefined ? undefined : JSON.stringify(body),
       credentials: "include",
     },
@@ -242,7 +259,7 @@ export async function apiDelete<T>(path: string, options?: RequestOptions): Prom
     resolveApiUrl(path),
     {
       method: "DELETE",
-      headers: buildHeaders(options?.agentId),
+      headers: buildHeaders(options?.agentId, false, Boolean(options?.background)),
       credentials: "include",
     },
     options,

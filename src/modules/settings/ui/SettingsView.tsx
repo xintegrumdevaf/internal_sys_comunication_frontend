@@ -15,6 +15,7 @@ import {
   ExternalLink,
   MapPin,
   Send,
+  ShieldCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -45,6 +46,7 @@ import { AISettingsCard } from "./AISettingsCard";
 import { CoverageSettingsCard } from "./CoverageSettingsCard";
 import { NetworkSettingsCard } from "./NetworkSettingsCard";
 import { TelegramSettingsCard } from "./TelegramSettingsCard";
+import { SessionPolicyCard } from "./SessionPolicyCard";
 import { settingsApi } from "../infrastructure/settings.api";
 import type {
   WhatsAppChannelSettings,
@@ -464,7 +466,9 @@ export function SettingsView() {
 
       {/* Tabs Principales de Configuración */}
       <Tabs defaultValue={defaultTab} className="space-y-6">
-        <TabsList className={`grid ${isAdmin ? "grid-cols-5 max-w-4xl" : "grid-cols-2 max-w-xl"}`}>
+        <TabsList
+          className={`grid ${isAdmin ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 max-w-5xl h-auto" : "grid-cols-2 max-w-xl"}`}
+        >
           {isAdmin && (
             <TabsTrigger value="channels" className="gap-2">
               <MessageSquare className="size-4" />
@@ -489,6 +493,12 @@ export function SettingsView() {
             <TabsTrigger value="telegram" className="gap-2">
               <Send className="size-4 text-sky-500" />
               Telegram Ops
+            </TabsTrigger>
+          )}
+          {isAdmin && (
+            <TabsTrigger value="session" className="gap-2">
+              <ShieldCheck className="size-4 text-emerald-500" />
+              Sesión y Seguridad
             </TabsTrigger>
           )}
         </TabsList>
@@ -540,6 +550,13 @@ export function SettingsView() {
         {isAdmin && (
           <TabsContent value="telegram" className="space-y-6">
             <TelegramSettingsCard />
+          </TabsContent>
+        )}
+
+        {/* --- Pestaña: Sesión y Seguridad --- */}
+        {isAdmin && (
+          <TabsContent value="session" className="space-y-6">
+            <SessionPolicyCard />
           </TabsContent>
         )}
       </Tabs>
