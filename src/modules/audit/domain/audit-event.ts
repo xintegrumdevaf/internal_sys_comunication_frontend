@@ -21,7 +21,10 @@ export type AuditEventDto = AuditEvent;
 const AUDIT_ACTION_LABELS: Record<string, string> = {
   CASE_TRANSFERRED: "Caso transferido a otra área",
   CASE_COMPLETED: "Caso resuelto",
+  CASE_COMPLETED_BY_AI: "Caso resuelto automáticamente por IA",
   CASE_CANCELLED: "Caso cancelado",
+  CASE_EXPIRED: "Caso cerrado por expiración",
+  CONVERSATION_CLOSED: "Conversación cerrada",
   CONVERSATION_REPLY: "Respuesta enviada al cliente",
   AUTOMATION_DISABLED: "Se desactivó la automatización",
   AUTOMATION_ENABLED: "Se reactivó la automatización",

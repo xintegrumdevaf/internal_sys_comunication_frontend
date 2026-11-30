@@ -5,6 +5,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added & Changed
+- **Etiquetas de auditoría para acciones automáticas de IA y cierres (`audit-event.ts`)**:
+  - Agregadas etiquetas en español para `CASE_COMPLETED_BY_AI`, `CASE_EXPIRED` y `CONVERSATION_CLOSED` en la vista de Auditoría.
 - **Espera máxima con IA configurable por departamento y Auditoría legible para usuarios finales (`DepartmentParamsCard.tsx`, `DepartmentWorkspace.tsx`, `DepartmentsDirectoryPanel.tsx`, `DepartmentsTable.tsx`, `AuditEventDetailPanel.tsx`, `AuditLogView.tsx`, `audit-event.ts`, `types/department.ts`, `types/audit.ts`)**:
   - Agregado el campo dinámico *"Espera Máxima con IA (minutos)"* en la configuración de cada departamento (default `15 min`, rango `1..1440`), migrados los selectores del formulario a `<Select>` personalizados del design system, añadida columna dedicada **`Espera IA`** en la tabla con formato legible a horas/minutos (`2h 30m`) y aviso visual + confirmación ante cambios sin guardar antes de salir.
   - Rediseñado el panel expandible de Auditoría (`AuditEventDetailPanel`) y el resumen en línea de la tabla para mostrar primero qué ocurrió, por qué y qué valores cambiaron sin necesidad de expandir, tarjetas legibles con nombres reales de cliente, área, agente y motivo (conservando sus IDs técnicos debajo) y los metadatos JSON crudos en un bloque colapsable secundario.
