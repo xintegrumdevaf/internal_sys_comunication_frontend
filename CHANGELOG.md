@@ -5,6 +5,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added & Changed
+- **Sincronización con `origin/develop` (`CaseSummaryDialog.tsx`, `ChatComposer.tsx`, `ChatHeader.tsx`, `ChatMessageItem.tsx`, `.env`)**:
+  - Aplicados ajustes de reglas ESLint (`98ccbf3`, consolidación de imports y limpieza en componentes de casos y conversaciones) y actualización de configuración de entorno (`.env`, `9b9eb51`).
 - **Monitor de archivos en Google Drive dentro de Configuración → Telegram (`TelegramDriveMonitorSection.tsx`, `TelegramSettingsCard.tsx`, `TelegramTopicsSection.tsx`, `use-telegram-settings.ts`, `settings.api.ts`, `settings.types.ts`, `telegram-settings.defaults.ts`)**:
   - Agregada la sección interactiva *Monitor de Archivos en Google Drive (n8n)* para supervisar `CONTRATOS` (`ReporteContratos`) y `CARTERA`.
   - Permite habilitar/pausar el monitor, activar notificaciones inmediatas ante ediciones, configurar el temporizador en horas (global y por archivo), editar nombres esperados en Drive, simular una alerta `DRIVE_SYNC` y consultar en vivo cuándo se modificó cada archivo (en días/horas/minutos), quién lo editó y abrir el enlace en Drive.
