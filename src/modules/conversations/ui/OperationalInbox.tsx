@@ -38,6 +38,7 @@ import { toast } from "sonner";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { MessageMediaBody } from "@/modules/conversations/ui/MessageMediaBody";
 import { AgentCapacityMeter } from "@/modules/conversations/ui/AgentCapacityMeter";
+import { TeamCapacityStrip } from "@/modules/conversations/ui/TeamCapacityStrip";
 import { InboxStatusTabs } from "./InboxStatusTabs";
 import { ConversationListItem, ConversationListItemSkeleton } from "./ConversationListItem";
 import { usePreservedListScroll } from "./use-preserved-list-scroll";
@@ -1551,27 +1552,50 @@ export function OperationalInbox({
             agentFilter !== "all" && agentFilter !== "mine" && agentFilter !== "unassigned"
               ? directory.find((a) => a.id === agentFilter)
               : null;
-          const capacityAgentId = targetAgent?.id ?? session?.id;
-          const showMeter =
-            Boolean(capacityAgentId) &&
-            (Boolean(targetAgent) || session?.role === "agent" || session?.role === "manager");
-          if (!showMeter || !capacityAgentId) return null;
 
-          return (
-            <AgentCapacityMeter
-              agentId={capacityAgentId}
-              agentLabel={targetAgent ? targetAgent.name : undefined}
-              primaryDepartmentId={
-                targetAgent ? targetAgent.primaryDepartmentId : session?.primaryDepartmentId
-              }
-              activeDepartmentIds={
-                targetAgent ? targetAgent.activeDepartmentIds : session?.activeDepartmentIds
-              }
-              departments={departments}
-              inboxConversations={conversations}
-              isFilteredOrNonOpenTab={backendStatus !== "open" || Boolean(inboxDepartmentId)}
-            />
-          );
+          if (targetAgent) {
+            return (
+              <AgentCapacityMeter
+                agentId={targetAgent.id}
+                agentLabel={targetAgent.name}
+                primaryDepartmentId={targetAgent.primaryDepartmentId}
+                activeDepartmentIds={targetAgent.activeDepartmentIds}
+                departments={departments}
+                inboxConversations={conversations}
+                isFilteredOrNonOpenTab={backendStatus !== "open" || Boolean(inboxDepartmentId)}
+              />
+            );
+          }
+
+          if (
+            session?.role === "agent" ||
+            (session?.role === "manager" && agentFilter === "mine")
+          ) {
+            return (
+              <AgentCapacityMeter
+                agentId={session.id}
+                primaryDepartmentId={session.primaryDepartmentId}
+                activeDepartmentIds={session.activeDepartmentIds}
+                departments={departments}
+                inboxConversations={conversations}
+                isFilteredOrNonOpenTab={backendStatus !== "open" || Boolean(inboxDepartmentId)}
+              />
+            );
+          }
+
+          if (isSupervisorOrAdmin) {
+            return (
+              <TeamCapacityStrip
+                conversations={conversations}
+                departments={departments}
+                agents={directory}
+                selectedDepartmentId={inboxDepartmentId}
+                onSelectAgent={(id) => setAgentFilter(id)}
+              />
+            );
+          }
+
+          return null;
         })()}
       </div>
 
