@@ -1553,9 +1553,12 @@ export function OperationalInbox({
               ? directory.find((a) => a.id === agentFilter)
               : null;
           const meterAgent = targetAgent ?? session;
+          const showTeamStrip = isSupervisorOrAdmin && !targetAgent && agentFilter !== "mine";
+
+          if (!meterAgent && !showTeamStrip) return null;
 
           return (
-            <>
+            <div className="mt-2.5 pt-2.5 border-t border-border/60 flex flex-wrap items-center justify-between gap-2.5">
               {meterAgent && (
                 <AgentCapacityMeter
                   agentId={meterAgent.id}
@@ -1568,7 +1571,7 @@ export function OperationalInbox({
                 />
               )}
 
-              {isSupervisorOrAdmin && !targetAgent && agentFilter !== "mine" && (
+              {showTeamStrip && (
                 <TeamCapacityStrip
                   conversations={conversations}
                   departments={departments}
@@ -1577,7 +1580,7 @@ export function OperationalInbox({
                   onSelectAgent={(id) => setAgentFilter(id)}
                 />
               )}
-            </>
+            </div>
           );
         })()}
       </div>

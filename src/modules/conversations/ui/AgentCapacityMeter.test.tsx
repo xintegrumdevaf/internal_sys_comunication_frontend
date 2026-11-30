@@ -110,8 +110,8 @@ describe("computeAgentCapacityBreakdown & AgentCapacityMeter", () => {
       />,
     );
 
-    expect(screen.getByText("Mi cupo activo:")).toBeInTheDocument();
-    expect(screen.getByText("Facturación")).toBeInTheDocument();
+    expect(screen.getByText("Mi cupo activo")).toBeInTheDocument();
+    expect(screen.getByText(/Facturación/)).toBeInTheDocument();
     expect(screen.getByText("3 / 10")).toBeInTheDocument();
     expect(screen.getByText("7 libres")).toBeInTheDocument();
   });

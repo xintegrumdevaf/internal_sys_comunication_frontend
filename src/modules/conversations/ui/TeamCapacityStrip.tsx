@@ -69,19 +69,14 @@ export function TeamCapacityStrip({
   }, [conversations, agents, selectedDepartmentId, deptMap]);
 
   if (rows.length === 0) {
-    return (
-      <div className="mt-2 pt-2 border-t border-border/60 flex items-center gap-2 text-[11px] text-muted-foreground">
-        <Users className="size-3.5 text-primary shrink-0" />
-        <span>Sin asesores con carga activa o en línea en este momento.</span>
-      </div>
-    );
+    return null;
   }
 
   return (
-    <div className="mt-2 pt-2 border-t border-border/60 flex flex-wrap items-center gap-2">
-      <div className="flex items-center gap-1.5 text-[11px] font-bold text-muted-foreground shrink-0 mr-1">
+    <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground shrink-0 mr-0.5">
         <Users className="size-3.5 text-primary" />
-        <span>Cupos activos:</span>
+        <span>Equipo:</span>
       </div>
 
       {rows.map((r) => {

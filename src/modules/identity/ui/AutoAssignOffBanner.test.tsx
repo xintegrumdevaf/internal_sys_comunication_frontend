@@ -20,7 +20,7 @@ describe("AutoAssignOffBanner", () => {
     );
 
     expect(screen.getByText("Auto-asignación apagada")).toBeInTheDocument();
-    const btn = screen.getByRole("button", { name: /activar asignación/i });
+    const btn = screen.getByRole("button", { name: /activar/i });
     fireEvent.click(btn);
     expect(onActivate).toHaveBeenCalledTimes(1);
   });

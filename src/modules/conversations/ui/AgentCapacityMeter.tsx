@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { Gauge, CheckCircle2, AlertTriangle } from "lucide-react";
 import type { ConversationDto } from "@/modules/conversations/domain/conversation";
 import { computeAgentCapacityBreakdown } from "@/modules/conversations/domain/agent-capacity";
 import { listConversations } from "@/modules/conversations/infrastructure/conversation.gateway";
@@ -13,9 +12,7 @@ type AgentCapacityMeterProps = {
   primaryDepartmentId?: string | null;
   activeDepartmentIds?: string[];
   departments: DepartmentDto[];
-  /** Conversaciones actualmente cargadas en la bandeja (para reacción inmediata). */
   inboxConversations: ConversationDto[];
-  /** Si la bandeja está filtrada por área o en otra pestaña (resueltas/cerradas/espera), consulta global en vivo. */
   isFilteredOrNonOpenTab: boolean;
 };
 
@@ -87,110 +84,120 @@ export function AgentCapacityMeter({
 
   const tone = isFull
     ? {
-        border: "border-rose-500/35 bg-rose-500/5",
+        shell: "border-rose-500/35 bg-rose-500/8",
+        stroke: "stroke-rose-500",
         bar: "bg-rose-500",
-        slotFilled: "bg-rose-500 shadow-[0_0_6px_rgba(244,63,94,0.45)]",
-        badge: "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30",
-        icon: <AlertTriangle className="size-3.5 text-rose-500 shrink-0" />,
+        badge: "bg-rose-500/15 text-rose-700 dark:text-rose-300",
         statusText: "Cupo lleno",
       }
     : isWarning
       ? {
-          border: "border-amber-500/35 bg-amber-500/5",
+          shell: "border-amber-500/35 bg-amber-500/8",
+          stroke: "stroke-amber-500",
           bar: "bg-amber-500",
-          slotFilled: "bg-amber-500 shadow-[0_0_6px_rgba(245,158,11,0.4)]",
-          badge: "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30",
-          icon: <Gauge className="size-3.5 text-amber-500 shrink-0" />,
+          badge: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
           statusText: `${freeSlots} ${freeSlots === 1 ? "libre" : "libres"}`,
         }
       : {
-          border: "border-emerald-500/25 bg-emerald-500/5",
+          shell: "border-emerald-500/30 bg-emerald-500/6",
+          stroke: "stroke-emerald-500",
           bar: "bg-emerald-500",
-          slotFilled: "bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.4)]",
-          badge: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
-          icon: <CheckCircle2 className="size-3.5 text-emerald-500 shrink-0" />,
+          badge: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
           statusText: `${freeSlots} ${freeSlots === 1 ? "libre" : "libres"}`,
         };
 
   const singleDept = byDepartment.length === 1 ? byDepartment[0] : null;
-  const renderSlotDots = totalCapacity > 0 && totalCapacity <= 12;
+  const radius = 10;
+  const circumference = 2 * Math.PI * radius;
+  const dashOffset = circumference * (1 - ratio);
 
   return (
     <TooltipProvider delayDuration={150}>
       <Tooltip>
         <TooltipTrigger asChild>
           <div
-            className={`mt-2 pt-2 border-t border-border/60 flex flex-wrap items-center justify-between gap-2.5 rounded-lg px-2.5 py-1.5 border transition-colors duration-300 ${tone.border}`}
+            className={`inline-flex flex-wrap items-center gap-2.5 rounded-xl border px-3 py-1.5 shadow-2xs transition-colors duration-300 ${tone.shell}`}
           >
-            <div className="flex items-center gap-2 min-w-0">
-              {tone.icon}
-              <span className="text-[11px] font-bold text-foreground whitespace-nowrap">
-                {agentLabel ? `Cupo de ${agentLabel}:` : "Mi cupo activo:"}
+            {/* Anillo SVG compacto de ocupación */}
+            <div className="relative size-6 shrink-0 grid place-items-center" aria-hidden="true">
+              <svg className="size-6 -rotate-90" viewBox="0 0 24 24">
+                <circle
+                  cx="12"
+                  cy="12"
+                  r={radius}
+                  fill="none"
+                  strokeWidth="2.5"
+                  className="stroke-muted-foreground/20"
+                />
+                <circle
+                  cx="12"
+                  cy="12"
+                  r={radius}
+                  fill="none"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeDasharray={circumference}
+                  strokeDashoffset={dashOffset}
+                  className={`${tone.stroke} transition-all duration-500`}
+                />
+              </svg>
+              <span className="absolute text-[9px] font-mono font-extrabold text-foreground">
+                {totalActive}
               </span>
-              {singleDept && (
-                <span className="text-[11px] text-muted-foreground font-medium truncate">
-                  {singleDept.departmentName}
-                </span>
-              )}
-              <span className="font-mono text-xs font-extrabold text-foreground">
-                {totalActive} / {totalCapacity}
-              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <div className="leading-tight">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[11px] font-bold text-foreground">
+                    {agentLabel ? `Cupo de ${agentLabel}` : "Mi cupo activo"}
+                  </span>
+                  {singleDept && (
+                    <span className="text-[10px] font-medium text-muted-foreground">
+                      · {singleDept.departmentName}
+                    </span>
+                  )}
+                </div>
+                <div className="mt-0.5 flex items-center gap-2">
+                  <div className="w-20 h-1.5 rounded-full bg-muted overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-500 ${tone.bar}`}
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                  <span className="font-mono text-[11px] font-extrabold text-foreground">
+                    {totalActive} / {totalCapacity}
+                  </span>
+                </div>
+              </div>
+
               <span
-                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${tone.badge}`}
+                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${tone.badge}`}
               >
                 {tone.statusText}
               </span>
             </div>
 
-            <div className="flex items-center gap-2.5 flex-1 min-w-[160px] max-w-md justify-end">
-              {renderSlotDots ? (
-                <div
-                  className="flex items-center gap-1"
-                  aria-label={`${totalActive} de ${totalCapacity} cupos ocupados`}
-                >
-                  {Array.from({ length: totalCapacity }).map((_, idx) => {
-                    const filled = idx < totalActive;
-                    return (
-                      <span
-                        key={idx}
-                        className={`h-2.5 w-3.5 rounded-xs transition-all duration-300 ${
-                          filled ? tone.slotFilled : "bg-muted-foreground/20"
-                        }`}
-                      />
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="flex-1 max-w-[180px] h-2 rounded-full bg-muted overflow-hidden">
-                  <div
-                    className={`h-full rounded-full transition-all duration-500 ${tone.bar}`}
-                    style={{ width: `${pct}%` }}
-                  />
-                </div>
-              )}
-
-              {byDepartment.length > 1 && (
-                <div className="hidden xl:flex items-center gap-1.5 flex-wrap">
-                  {byDepartment.map((item) => (
-                    <span
-                      key={item.departmentId}
-                      className="text-[10px] font-medium px-2 py-0.5 rounded-md bg-background/80 border border-border/70 text-muted-foreground"
-                    >
-                      {item.departmentName}:{" "}
-                      <strong className="font-mono text-foreground">
-                        {item.activeCount}/{item.maxCapacity}
-                      </strong>
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
+            {byDepartment.length > 1 && (
+              <div className="flex items-center gap-1.5 pl-2 border-l border-border/60 flex-wrap">
+                {byDepartment.map((item) => (
+                  <span
+                    key={item.departmentId}
+                    className="text-[10px] font-medium px-2 py-0.5 rounded-md bg-background/80 border border-border/70 text-muted-foreground"
+                  >
+                    {item.departmentName}{" "}
+                    <strong className="font-mono text-foreground">
+                      {item.activeCount}/{item.maxCapacity}
+                    </strong>
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         </TooltipTrigger>
         <TooltipContent side="bottom" className="max-w-xs text-xs">
-          Cuenta únicamente casos en atención humana activa ({totalActive} de {totalCapacity}). Al
-          resolver, cerrar o poner en espera un caso, tu cupo se libera automáticamente para seguir
-          gestionando.
+          Casos en atención humana activa ({totalActive} de {totalCapacity}). Al resolver, cerrar o
+          poner en espera un caso, tu cupo se libera al instante.
         </TooltipContent>
       </Tooltip>
     </TooltipProvider>
