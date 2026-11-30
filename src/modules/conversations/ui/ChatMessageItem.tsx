@@ -10,8 +10,9 @@ import {
   Megaphone,
   Reply,
 } from "lucide-react";
-import type { ConversationDto, MessageDto } from "@/modules/conversations/domain/conversation";
 import {
+  type ConversationDto,
+  type MessageDto,
   conversationDisplayName,
   formatQuotedMessageSnippet,
 } from "@/modules/conversations/domain/conversation";

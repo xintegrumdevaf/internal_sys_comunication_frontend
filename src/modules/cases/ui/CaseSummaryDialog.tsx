@@ -21,14 +21,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import type {
-  CaseDto,
-  CaseStatus,
-  CaseSummaryDto,
-  CaseTimelineEntryDto,
-  SupportInternetDiagnosticTechnical,
-} from "@/modules/cases/domain/case";
 import {
+  type CaseDto,
+  type CaseStatus,
+  type CaseSummaryDto,
+  type CaseTimelineEntryDto,
+  type SupportInternetDiagnosticTechnical,
   caseStatusLabel,
   caseStepLabel,
   caseStepStatusLabel,

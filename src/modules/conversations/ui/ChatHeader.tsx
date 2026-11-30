@@ -10,13 +10,12 @@ import {
   UserCheck,
   X,
 } from "lucide-react";
-import type { ConversationDto } from "@/modules/conversations/domain/conversation";
 import {
+  type ConversationDto,
   conversationDisplayName,
   formatWaPhone,
 } from "@/modules/conversations/domain/conversation";
-import type { CaseDto } from "@/modules/cases/domain/case";
-import { caseStatusLabel, workflowLabel } from "@/modules/cases/domain/case";
+import { type CaseDto, caseStatusLabel, workflowLabel } from "@/modules/cases/domain/case";
 import { describeHumanHandling } from "@/modules/cases/domain/escalation-reason";
 import type { CustomerDto } from "@/modules/customers/domain/customer";
 import { ConversationAvatar } from "./ConversationAvatars";

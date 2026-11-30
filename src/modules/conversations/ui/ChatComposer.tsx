@@ -14,8 +14,10 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { QuickReplyDropdown } from "@/components/chat/QuickReplyDropdown";
 import { EmojiPickerPopover } from "@/components/common/EmojiPickerPopover";
-import type { MessageDto } from "@/modules/conversations/domain/conversation";
-import { formatQuotedMessageSnippet } from "@/modules/conversations/domain/conversation";
+import {
+  type MessageDto,
+  formatQuotedMessageSnippet,
+} from "@/modules/conversations/domain/conversation";
 import {
   formatOutboundFileSize,
   OUTBOUND_MEDIA_RULES,
