@@ -1,12 +1,21 @@
 export type AuditCategory = "security" | "operational" | "data_change" | "system";
 export type AuditActorType = "agent" | "system" | "customer" | "external_api";
 
+export interface AuditDetailItem {
+  label: string;
+  value: string;
+  technicalId?: string;
+}
+
 export interface AuditEvent {
   id: string;
   action: string;
   category: AuditCategory;
   resourceType: string;
   resourceId: string;
+  resourceLabel?: string | null;
+  summary?: string;
+  details?: AuditDetailItem[];
   actor: {
     id: string | null;
     name: string;

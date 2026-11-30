@@ -151,4 +151,70 @@ describe("AuditLogView Date Filtering", () => {
       expect(lastCall?.to).toBeUndefined();
     });
   });
+
+  it("muestra explicación legible y detalles resueltos al expandir un evento de auditoría", async () => {
+    vi.mocked(auditApi.listEvents).mockResolvedValueOnce({
+      data: [
+        {
+          id: "ev-1",
+          action: "CASE_ASSIGNED",
+          category: "operational",
+          resourceType: "case",
+          resourceId: "27d8b1b2-da52-4162-b628-734b7c648281",
+          resourceLabel: "Caso de Soporte Técnico · Juan Pérez (+593991234567)",
+          summary:
+            "Admin Global asignó el caso de Juan Pérez (+593991234567) a Jessica Chicaiza en el área Facturación por transferencia manual.",
+          details: [
+            {
+              label: "Departamento",
+              value: "Facturación",
+              technicalId: "8a4d15ed-884a-477f-9e64-804a2998ddc9",
+            },
+            {
+              label: "Agente asignado",
+              value: "Jessica Chicaiza",
+              technicalId: "9f843674-1a74-4080-a027-d5488ae56850",
+            },
+            {
+              label: "Motivo",
+              value: "Transferencia manual",
+            },
+          ],
+          actor: {
+            id: "1a1e989b-86d6-488a-a7a6-86162422c651",
+            name: "Admin Global",
+            email: "admin@isp.local",
+            role: "admin",
+            type: "agent",
+          },
+          department: { id: "8a4d15ed-884a-477f-9e64-804a2998ddc9", name: "Facturación" },
+          metadata: {
+            reason: "manual_transfer",
+            departmentId: "8a4d15ed-884a-477f-9e64-804a2998ddc9",
+            assignedAgentId: "9f843674-1a74-4080-a027-d5488ae56850",
+          },
+          beforeState: null,
+          afterState: null,
+          ipAddress: null,
+          userAgent: null,
+          correlationId: null,
+          occurredAt: "2026-11-30T13:52:34.000Z",
+        },
+      ],
+      nextCursor: null,
+    });
+
+    render(<AuditLogView />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Caso asignado a un agente")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByText("Caso asignado a un agente"));
+
+    expect(screen.getByText("¿Qué ocurrió y por qué?")).toBeInTheDocument();
+    expect(screen.getByText("Jessica Chicaiza")).toBeInTheDocument();
+    expect(screen.getByText("Transferencia manual")).toBeInTheDocument();
+    expect(screen.getByText("Ver metadatos técnicos (JSON)")).toBeInTheDocument();
+  });
 });

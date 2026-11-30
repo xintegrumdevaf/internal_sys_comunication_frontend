@@ -22,6 +22,7 @@ const emptyForm: DepartmentFormState = {
   visibility: "shared",
   maxConcurrentCases: 6,
   fallbackDepartmentId: null,
+  aiWaitingRescueMinutes: 15,
   cases: [],
 };
 
@@ -61,6 +62,9 @@ export function DepartmentsDirectoryPanel() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState<DepartmentFormState>(emptyForm);
+  const [initialFormSnapshot, setInitialFormSnapshot] = useState<string>(() =>
+    JSON.stringify(emptyForm),
+  );
   const [deletedCaseIds, setDeletedCaseIds] = useState<string[]>([]);
   const [search, setSearch] = useState("");
   const [autoSlugEnabled, setAutoSlugEnabled] = useState(true);
@@ -95,6 +99,7 @@ export function DepartmentsDirectoryPanel() {
   const openCreate = () => {
     setEditingId(null);
     setForm(emptyForm);
+    setInitialFormSnapshot(JSON.stringify(emptyForm));
     setDeletedCaseIds([]);
     setAutoSlugEnabled(true);
     setFormOpen(true);
@@ -119,15 +124,18 @@ export function DepartmentsDirectoryPanel() {
             ? toCaseItemForms(MOCK_FACTURACION_CASES)
             : [];
 
-      setForm({
+      const nextForm: DepartmentFormState = {
         name: dept.name,
         slug: dept.slug,
         description: dept.description ?? "",
         visibility: dept.visibility,
         maxConcurrentCases: dept.maxConcurrentCases ?? 6,
         fallbackDepartmentId: dept.fallbackDepartmentId ?? null,
+        aiWaitingRescueMinutes: dept.aiWaitingRescueMinutes ?? 15,
         cases: initialCases,
-      });
+      };
+      setForm(nextForm);
+      setInitialFormSnapshot(JSON.stringify(nextForm));
       setAutoSlugEnabled(false);
       setFormOpen(true);
 
@@ -136,9 +144,18 @@ export function DepartmentsDirectoryPanel() {
         void getDepartmentCases(deptId).then((fetched) => {
           if (fetched && fetched.length > 0) {
             setCasesCache((prev) => ({ ...prev, [deptId]: fetched }));
-            setForm((prev) =>
-              prev.name === dept.name ? { ...prev, cases: toCaseItemForms(fetched) } : prev,
-            );
+            const mapped = toCaseItemForms(fetched);
+            setForm((prev) => (prev.name === dept.name ? { ...prev, cases: mapped } : prev));
+            setInitialFormSnapshot((prevSnap) => {
+              try {
+                const parsed = JSON.parse(prevSnap) as DepartmentFormState;
+                return parsed.name === dept.name
+                  ? JSON.stringify({ ...parsed, cases: mapped })
+                  : prevSnap;
+              } catch {
+                return prevSnap;
+              }
+            });
           }
         });
       }
@@ -146,11 +163,27 @@ export function DepartmentsDirectoryPanel() {
     [departments, casesCache, getDepartmentCases],
   );
 
+  const hasUnsavedChanges = useMemo(
+    () => formOpen && JSON.stringify(form) !== initialFormSnapshot,
+    [formOpen, form, initialFormSnapshot],
+  );
+
   const closeForm = () => {
     setFormOpen(false);
     setEditingId(null);
     setDeletedCaseIds([]);
     setForm(emptyForm);
+    setInitialFormSnapshot(JSON.stringify(emptyForm));
+  };
+
+  const handleRequestCancel = () => {
+    if (hasUnsavedChanges) {
+      const confirmed = window.confirm(
+        "Tienes cambios sin guardar en este departamento. ¿Seguro que deseas salir sin guardar?",
+      );
+      if (!confirmed) return;
+    }
+    closeForm();
   };
 
   const openBulkImportForForm = () => {
@@ -247,6 +280,7 @@ export function DepartmentsDirectoryPanel() {
         visibility: form.visibility,
         maxConcurrentCases: form.maxConcurrentCases,
         fallbackDepartmentId: form.fallbackDepartmentId || null,
+        aiWaitingRescueMinutes: form.aiWaitingRescueMinutes,
         cases: payloadCases,
       });
       if (ok) {
@@ -266,6 +300,9 @@ export function DepartmentsDirectoryPanel() {
         visibility: form.visibility,
         maxConcurrentCases: form.maxConcurrentCases,
         ...(form.fallbackDepartmentId ? { fallbackDepartmentId: form.fallbackDepartmentId } : {}),
+        ...(form.aiWaitingRescueMinutes !== null
+          ? { aiWaitingRescueMinutes: form.aiWaitingRescueMinutes }
+          : {}),
         cases: payloadCases,
       });
       if (ok) closeForm();
@@ -287,11 +324,12 @@ export function DepartmentsDirectoryPanel() {
           departments={departments}
           busy={busy}
           canSubmit={canSubmit}
+          hasUnsavedChanges={hasUnsavedChanges}
           autoSlugEnabled={autoSlugEnabled}
           onFormChange={setForm}
           onToggleAutoSlug={setAutoSlugEnabled}
           onSubmit={() => void handleSubmit()}
-          onCancel={closeForm}
+          onCancel={handleRequestCancel}
           onOpenBulkImport={openBulkImportForForm}
           onAddCase={handleAddCase}
           onUpdateCase={handleUpdateCase}

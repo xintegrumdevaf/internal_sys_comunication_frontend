@@ -1,8 +1,17 @@
 import React from "react";
 import { Bot, Building2, UserCheck } from "lucide-react";
 import { AutoResizeTextarea } from "@/components/ui/auto-resize-textarea";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import type { Department, DepartmentVisibility } from "@/modules/identity/domain/department";
 import type { CaseItemForm } from "./DepartmentCaseFormCard";
+
+export const DEFAULT_AI_WAITING_RESCUE_MINUTES = 15;
 
 export interface DepartmentFormState {
   name: string;
@@ -11,6 +20,7 @@ export interface DepartmentFormState {
   visibility: DepartmentVisibility;
   maxConcurrentCases: number;
   fallbackDepartmentId: string | null;
+  aiWaitingRescueMinutes: number | null;
   cases: CaseItemForm[];
 }
 
@@ -85,21 +95,25 @@ export function DepartmentParamsCard({
             />
           </label>
 
-          <label className="text-xs space-y-1 block">
+          <div className="text-xs space-y-1 block">
             <span className="font-bold uppercase tracking-wider text-muted-foreground block text-[10px]">
               Visibilidad de Casos
             </span>
-            <select
+            <Select
               value={form.visibility}
-              onChange={(e) =>
-                onFormChange((f) => ({ ...f, visibility: e.target.value as DepartmentVisibility }))
+              onValueChange={(val) =>
+                onFormChange((f) => ({ ...f, visibility: val as DepartmentVisibility }))
               }
-              className="w-full px-3 py-2 rounded-xl border border-border bg-background text-xs outline-none focus:ring-2 focus:ring-primary/20 cursor-pointer"
             >
-              <option value="shared">Compartida (Visible para todos)</option>
-              <option value="restricted">Restringida (Solo agentes del área)</option>
-            </select>
-          </label>
+              <SelectTrigger className="w-full rounded-xl text-xs">
+                <SelectValue placeholder="Selecciona visibilidad" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="shared">Compartida (Visible para todos)</SelectItem>
+                <SelectItem value="restricted">Restringida (Solo agentes del área)</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
 
           <label className="text-xs space-y-1 block">
             <span className="font-bold uppercase tracking-wider text-muted-foreground block text-[10px]">
@@ -122,30 +136,59 @@ export function DepartmentParamsCard({
             />
           </label>
 
-          <label className="text-xs space-y-1 block">
+          <div className="text-xs space-y-1 block">
             <span className="font-bold uppercase tracking-wider text-muted-foreground block text-[10px]">
               Departamento de Respaldo (Desborde)
             </span>
-            <select
-              value={form.fallbackDepartmentId ?? ""}
-              onChange={(e) =>
+            <Select
+              value={form.fallbackDepartmentId ?? "__none__"}
+              onValueChange={(val) =>
                 onFormChange((f) => ({
                   ...f,
-                  fallbackDepartmentId: e.target.value ? e.target.value : null,
+                  fallbackDepartmentId: val === "__none__" ? null : val,
                 }))
               }
-              className="w-full px-3 py-2 rounded-xl border border-border bg-background text-xs outline-none focus:ring-2 focus:ring-primary/20 cursor-pointer"
             >
-              <option value="">Sin respaldo (escalar a supervisión)</option>
-              {fallbackCandidates.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger className="w-full rounded-xl text-xs">
+                <SelectValue placeholder="Sin respaldo (escalar a supervisión)" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__none__">Sin respaldo (escalar a supervisión)</SelectItem>
+                {fallbackCandidates.map((d) => (
+                  <SelectItem key={d.id} value={d.id}>
+                    {d.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <span className="text-[10px] text-muted-foreground block leading-snug pt-0.5">
               Si pasan 15 min sin asesores conectados en esta área, los casos en cola pasan a este
               respaldo (o a un supervisor en turno).
+            </span>
+          </div>
+
+          <label className="text-xs space-y-1 block">
+            <span className="font-bold uppercase tracking-wider text-muted-foreground block text-[10px]">
+              Espera Máxima con IA (minutos)
+            </span>
+            <input
+              type="number"
+              min={1}
+              max={1440}
+              value={form.aiWaitingRescueMinutes ?? DEFAULT_AI_WAITING_RESCUE_MINUTES}
+              onChange={(e) => {
+                const val = parseInt(e.target.value, 10);
+                onFormChange((f) => ({
+                  ...f,
+                  aiWaitingRescueMinutes: isNaN(val) ? 1 : Math.max(1, Math.min(1440, val)),
+                }));
+              }}
+              placeholder={String(DEFAULT_AI_WAITING_RESCUE_MINUTES)}
+              className="w-full px-3 py-2 rounded-xl border border-border bg-background text-xs outline-none focus:ring-2 focus:ring-primary/20"
+            />
+            <span className="text-[10px] text-muted-foreground block leading-snug pt-0.5">
+              Tiempo máximo esperando respuesta del cliente con IA antes de derivar automáticamente
+              a este departamento (por defecto: {DEFAULT_AI_WAITING_RESCUE_MINUTES} min).
             </span>
           </label>
 

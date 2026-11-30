@@ -164,6 +164,7 @@ describe("DepartmentsDirectoryPanel", () => {
         description: "Área para evitar cancelaciones",
         visibility: "shared",
         maxConcurrentCases: 6,
+        aiWaitingRescueMinutes: 15,
         cases: [
           {
             id: undefined,

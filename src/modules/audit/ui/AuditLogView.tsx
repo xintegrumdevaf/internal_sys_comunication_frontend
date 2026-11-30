@@ -4,16 +4,14 @@ import {
   RefreshCcw,
   ChevronDown,
   ChevronUp,
-  Database,
   Globe,
-  Terminal,
   Activity,
   User,
   X,
 } from "lucide-react";
 import { Fragment, useEffect, useState } from "react";
 import { StatCard } from "@/app/shell/AppShell";
-import { StateDiffViewer } from "@/modules/audit/ui/StateDiffViewer";
+import { AuditEventDetailPanel } from "@/modules/audit/ui/AuditEventDetailPanel";
 import { auditApi } from "@/services/auditApi";
 import type { AuditEvent, AuditStats, AuditCategory, AuditFilterParams } from "@/types/audit";
 import { auditActionLabel, resolveAuditDateRange } from "@/modules/audit/domain/audit-event";
@@ -313,8 +311,6 @@ export function AuditLogView() {
                 const isExpanded = expandedRowId === e.id;
                 const catStyle = categoryStyles[e.category] ?? categoryStyles.system;
                 const timestamp = e.occurredAt || e.createdAt;
-                const hasDiff = Boolean(e.beforeState || e.afterState);
-                const hasMeta = e.metadata && Object.keys(e.metadata).length > 0;
 
                 return (
                   <Fragment key={e.id}>
@@ -379,9 +375,18 @@ export function AuditLogView() {
                             </span>
                           )}
                         </div>
-                        <p className="font-mono text-[10px] text-muted-foreground truncate">
-                          {e.action}
-                        </p>
+                        {e.summary ? (
+                          <p
+                            className="text-[11px] text-muted-foreground line-clamp-2 mt-0.5 max-w-md"
+                            title={e.summary}
+                          >
+                            {e.summary}
+                          </p>
+                        ) : (
+                          <p className="font-mono text-[10px] text-muted-foreground truncate">
+                            {e.action}
+                          </p>
+                        )}
                       </td>
 
                       {/* Actor */}
@@ -440,88 +445,7 @@ export function AuditLogView() {
                     {isExpanded && (
                       <tr className="bg-background/90 border-t border-border">
                         <td colSpan={7} className="px-4 sm:px-6 py-4">
-                          <div className="space-y-4">
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs font-mono">
-                              <div className="p-3 rounded-lg border border-border bg-card">
-                                <span className="text-[10px] font-bold uppercase text-muted-foreground block mb-1">
-                                  Identificadores & Fecha
-                                </span>
-                                <p className="text-foreground text-[11px]">
-                                  Recurso: <span className="font-bold">{e.resourceType}</span> /{" "}
-                                  {e.resourceId}
-                                </p>
-                                <p className="text-muted-foreground text-[10px] mt-1">
-                                  Fecha:{" "}
-                                  <span className="text-foreground font-semibold">
-                                    {timestamp
-                                      ? new Date(timestamp).toLocaleString("es-CO")
-                                      : "N/A"}
-                                  </span>
-                                </p>
-                                {e.correlationId && (
-                                  <p className="text-muted-foreground text-[10px] mt-0.5 truncate">
-                                    Correlation: {e.correlationId}
-                                  </p>
-                                )}
-                              </div>
-
-                              <div className="p-3 rounded-lg border border-border bg-card">
-                                <span className="text-[10px] font-bold uppercase text-muted-foreground block mb-1">
-                                  Trazabilidad de Actor
-                                </span>
-                                <p className="text-foreground text-[11px]">
-                                  Rol: <span className="font-bold">{e.actor?.role || "N/A"}</span> (
-                                  {e.actor?.type})
-                                </p>
-                                <p className="text-muted-foreground text-[10px] mt-1 truncate">
-                                  ID: {e.actor?.id || "N/A"}
-                                </p>
-                              </div>
-
-                              <div className="p-3 rounded-lg border border-border bg-card">
-                                <span className="text-[10px] font-bold uppercase text-muted-foreground block mb-1">
-                                  Entorno de Red
-                                </span>
-                                <p className="text-foreground text-[11px] truncate">
-                                  IP: {e.ipAddress || "Local / System"}
-                                </p>
-                                <p
-                                  className="text-muted-foreground text-[10px] mt-1 truncate"
-                                  title={e.userAgent || ""}
-                                >
-                                  UA: {e.userAgent || "N/A"}
-                                </p>
-                              </div>
-                            </div>
-
-                            {/* Comparación de Estados (Diffs) */}
-                            {hasDiff && (
-                              <div className="space-y-2">
-                                <div className="flex items-center gap-2">
-                                  <Database className="size-3.5 text-primary" />
-                                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                                    Cambios de Estado (State Diff)
-                                  </span>
-                                </div>
-                                <StateDiffViewer before={e.beforeState} after={e.afterState} />
-                              </div>
-                            )}
-
-                            {/* Metadata adicional */}
-                            {hasMeta && (
-                              <div className="space-y-2">
-                                <div className="flex items-center gap-2">
-                                  <Terminal className="size-3.5 text-primary" />
-                                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                                    Metadatos del Evento
-                                  </span>
-                                </div>
-                                <pre className="p-3 rounded-xl border border-border bg-slate-950 text-slate-200 text-[11px] font-mono overflow-x-auto max-h-48">
-                                  {JSON.stringify(e.metadata, null, 2)}
-                                </pre>
-                              </div>
-                            )}
-                          </div>
+                          <AuditEventDetailPanel event={e} />
                         </td>
                       </tr>
                     )}

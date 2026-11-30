@@ -5,6 +5,9 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added & Changed
+- **Espera máxima con IA configurable por departamento y Auditoría legible para usuarios finales (`DepartmentParamsCard.tsx`, `DepartmentWorkspace.tsx`, `DepartmentsDirectoryPanel.tsx`, `DepartmentsTable.tsx`, `AuditEventDetailPanel.tsx`, `AuditLogView.tsx`, `audit-event.ts`, `types/department.ts`, `types/audit.ts`)**:
+  - Agregado el campo dinámico *"Espera Máxima con IA (minutos)"* en la configuración de cada departamento (default `15 min`, rango `1..1440`), migrados los selectores del formulario a `<Select>` personalizados del design system, añadida columna dedicada **`Espera IA`** en la tabla con formato legible a horas/minutos (`2h 30m`) y aviso visual + confirmación ante cambios sin guardar antes de salir.
+  - Rediseñado el panel expandible de Auditoría (`AuditEventDetailPanel`) y el resumen en línea de la tabla para mostrar primero qué ocurrió, por qué y qué valores cambiaron sin necesidad de expandir, tarjetas legibles con nombres reales de cliente, área, agente y motivo (conservando sus IDs técnicos debajo) y los metadatos JSON crudos en un bloque colapsable secundario.
 - **Sincronización con `origin/develop` (`CaseSummaryDialog.tsx`, `ChatComposer.tsx`, `ChatHeader.tsx`, `ChatMessageItem.tsx`, `.env`)**:
   - Aplicados ajustes de reglas ESLint (`98ccbf3`, consolidación de imports y limpieza en componentes de casos y conversaciones) y actualización de configuración de entorno (`.env`, `9b9eb51`).
 - **Monitor de archivos en Google Drive dentro de Configuración → Telegram (`TelegramDriveMonitorSection.tsx`, `TelegramSettingsCard.tsx`, `TelegramTopicsSection.tsx`, `use-telegram-settings.ts`, `settings.api.ts`, `settings.types.ts`, `telegram-settings.defaults.ts`)**:

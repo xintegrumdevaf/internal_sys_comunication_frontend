@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import {
+  AlertTriangle,
   ArrowLeft,
   Bot,
   ChevronLeft,
@@ -23,6 +24,7 @@ interface DepartmentWorkspaceProps {
   departments?: Department[];
   busy: boolean;
   canSubmit: boolean;
+  hasUnsavedChanges?: boolean;
   autoSlugEnabled: boolean;
   onFormChange: (updater: (prev: DepartmentFormState) => DepartmentFormState) => void;
   onToggleAutoSlug: (enabled: boolean) => void;
@@ -43,6 +45,7 @@ export function DepartmentWorkspace({
   departments = [],
   busy,
   canSubmit,
+  hasUnsavedChanges = false,
   autoSlugEnabled,
   onFormChange,
   onToggleAutoSlug,
@@ -99,7 +102,11 @@ export function DepartmentWorkspace({
   return (
     <div className="space-y-5 w-full animate-fade-in">
       {/* Barra de Navegación y Acciones del Workspace */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl border border-border/80 bg-card/90 backdrop-blur-md shadow-xs">
+      <div
+        className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl border backdrop-blur-md shadow-xs transition-colors ${
+          hasUnsavedChanges ? "border-amber-500/60 bg-amber-500/5" : "border-border/80 bg-card/90"
+        }`}
+      >
         <div className="flex items-center gap-3">
           <button
             type="button"
@@ -133,6 +140,12 @@ export function DepartmentWorkspace({
         </div>
 
         <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
+          {hasUnsavedChanges && (
+            <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+              <AlertTriangle className="size-3.5 shrink-0" />
+              Cambios sin guardar
+            </span>
+          )}
           <button
             type="button"
             onClick={onCancel}
@@ -144,12 +157,29 @@ export function DepartmentWorkspace({
             type="button"
             disabled={busy || !canSubmit}
             onClick={onSubmit}
-            className="px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-bold uppercase tracking-wider disabled:opacity-40 hover:bg-primary/90 transition-all shadow-xs cursor-pointer"
+            className={`px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-bold uppercase tracking-wider disabled:opacity-40 hover:bg-primary/90 transition-all shadow-xs cursor-pointer ${
+              hasUnsavedChanges
+                ? "ring-2 ring-amber-500/70 ring-offset-2 ring-offset-background"
+                : ""
+            }`}
           >
             {editingId ? "Guardar cambios" : "Crear departamento"}
           </button>
         </div>
       </div>
+
+      {hasUnsavedChanges && (
+        <div className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200 text-xs font-medium">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+            <span>
+              Tienes cambios pendientes en este departamento. Recuerda presionar{" "}
+              <strong>{editingId ? "Guardar cambios" : "Crear departamento"}</strong> antes de
+              salir.
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Grid de 2 Columnas de Ancho Completo (100% de la pantalla) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 w-full items-start">

@@ -1,5 +1,5 @@
 import React from "react";
-import { ChevronRight, LayoutDashboard, ShieldCheck, Sparkles } from "lucide-react";
+import { ChevronRight, Clock, LayoutDashboard, ShieldCheck, Sparkles } from "lucide-react";
 import type { Department, DepartmentCase } from "@/modules/identity/domain/department";
 import { departmentVisibilityLabel } from "@/modules/identity/domain/department";
 import { MOCK_FACTURACION_CASES } from "@/modules/identity/domain/department-mocks";
@@ -13,6 +13,13 @@ interface DepartmentsTableProps {
   onViewCases: (dept: Department) => void;
   onEdit: (deptId: string) => void;
   onToggleActive: (deptId: string, currentActive: boolean) => void;
+}
+
+function formatAiWaitDuration(minutes: number): string {
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  const rem = minutes % 60;
+  return rem === 0 ? `${hours}h` : `${hours}h ${rem}m`;
 }
 
 export function DepartmentsTable({
@@ -36,6 +43,7 @@ export function DepartmentsTable({
               <th className="px-4 py-3.5 font-extrabold w-52">Visibilidad de Casos</th>
               <th className="px-4 py-3.5 font-extrabold w-44">Casos Atendidos</th>
               <th className="px-4 py-3.5 font-extrabold w-40">Capacidad Base</th>
+              <th className="px-4 py-3.5 font-extrabold w-36">Espera IA</th>
               <th className="px-4 py-3.5 font-extrabold w-32">Estado</th>
               <th className="px-4 py-3.5 font-extrabold text-right w-44">Acciones</th>
             </tr>
@@ -64,6 +72,9 @@ export function DepartmentsTable({
                     </td>
                     <td className="px-4 py-4">
                       <Skeleton className="h-3 w-16 rounded-md" />
+                    </td>
+                    <td className="px-4 py-4">
+                      <Skeleton className="h-6 w-20 rounded-full" />
                     </td>
                     <td className="px-4 py-4">
                       <Skeleton className="h-5 w-16 rounded-full" />
@@ -166,6 +177,27 @@ export function DepartmentsTable({
                         <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground">
                           <span className="font-mono text-sm">{d.maxConcurrentCases ?? 6}</span>{" "}
                           <span className="text-muted-foreground font-normal">chats/asesor</span>
+                        </span>
+                      </td>
+
+                      {/* Espera máxima con IA */}
+                      <td className="px-4 py-4 w-36">
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-bold border ${
+                            d.aiWaitingRescueMinutes != null
+                              ? "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30"
+                              : "bg-primary/10 text-primary border-primary/25"
+                          }`}
+                          title={
+                            d.aiWaitingRescueMinutes != null
+                              ? `Umbral personalizado: ${d.aiWaitingRescueMinutes} minutos en espera con IA`
+                              : "Umbral por defecto: 15 minutos en espera con IA"
+                          }
+                        >
+                          <Clock className="size-3.5 shrink-0" />
+                          <span className="font-mono">
+                            {formatAiWaitDuration(d.aiWaitingRescueMinutes ?? 15)}
+                          </span>
                         </span>
                       </td>
 
