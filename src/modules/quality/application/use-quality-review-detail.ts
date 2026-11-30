@@ -9,12 +9,6 @@ import {
   type QualityReviewDto,
 } from "@/modules/quality/domain/quality-review";
 import {
-  MOCK_CONVERSATION_ID,
-  MOCK_LONG_CHAT_MESSAGES,
-  MOCK_LONG_QUALITY_REVIEW,
-  MOCK_QUALITY_REVIEW_ID,
-} from "@/modules/quality/infrastructure/quality-mocks";
-import {
   addQualityCoachingNote,
   getQualityReview,
   markQualityReviewReviewed,
@@ -41,10 +35,6 @@ export function useQualityReviewDetail(reviewId: string | undefined) {
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const loadMessages = useCallback(async (detail: QualityReviewDto) => {
-    if (detail.id === MOCK_QUALITY_REVIEW_ID || detail.conversationId === MOCK_CONVERSATION_ID) {
-      setMessages(MOCK_LONG_CHAT_MESSAGES);
-      return;
-    }
     try {
       const msgs = await listMessages(detail.conversationId, { limit: 200 });
       setMessages(
@@ -161,19 +151,6 @@ export function useQualityReviewDetail(reviewId: string | undefined) {
 
   const reanalyze = async () => {
     if (!reviewId) return;
-    if (reviewId === MOCK_QUALITY_REVIEW_ID) {
-      setBusy(true);
-      setTimeout(() => {
-        const nextScore = MOCK_LONG_QUALITY_REVIEW.cordialityScore === 48 ? 85 : 48;
-        MOCK_LONG_QUALITY_REVIEW.cordialityScore = nextScore;
-        MOCK_LONG_QUALITY_REVIEW.status = "ready";
-        setReview({ ...MOCK_LONG_QUALITY_REVIEW });
-        setHasMutated(true);
-        setBusy(false);
-        toast.success(`Reanálisis completado: nuevo score ${nextScore}/100`);
-      }, 600);
-      return;
-    }
     setBusy(true);
     try {
       const reset = await reanalyzeQualityReview(reviewId);

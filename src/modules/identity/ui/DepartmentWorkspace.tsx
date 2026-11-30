@@ -328,16 +328,6 @@ export function DepartmentWorkspace({
                     <FileSpreadsheet className="size-3.5" />
                     Importar desde Excel
                   </button>
-                  {onLoadMockCases && (
-                    <button
-                      type="button"
-                      onClick={onLoadMockCases}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-primary/30 bg-primary/10 text-primary text-xs font-bold uppercase hover:bg-primary/20 transition-colors cursor-pointer"
-                    >
-                      <Sparkles className="size-3.5" />
-                      Cargar 33 casos de prueba (Demo)
-                    </button>
-                  )}
                 </div>
               </div>
             ) : filteredCaseIndices.length === 0 ? (

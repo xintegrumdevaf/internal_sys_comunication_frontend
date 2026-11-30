@@ -7,11 +7,6 @@ import {
   type QualityReviewStatus,
 } from "@/modules/quality/domain/quality-review";
 import { useQualityBoard } from "@/modules/quality/application/use-quality-board";
-import {
-  MOCK_AGENT_ID,
-  MOCK_AGENT_NAME,
-  MOCK_QUALITY_REVIEW_ID,
-} from "@/modules/quality/infrastructure/quality-mocks";
 import { QualityReviewDetail } from "@/modules/quality/ui/QualityReviewDetail";
 import { QualityStatsCards } from "@/modules/quality/ui/QualityStatsCards";
 import { QualityFiltersBar } from "@/modules/quality/ui/QualityFiltersBar";
@@ -102,7 +97,6 @@ export function QualityBoard({
 
   const isAdmin = session?.role === "admin";
   const agentName = (agentId: string) => {
-    if (agentId === MOCK_AGENT_ID) return MOCK_AGENT_NAME;
     return (
       directory.find((a) => a.id === agentId)?.name ??
       stats.find((s) => s.agentId === agentId)?.agentName ??
@@ -178,14 +172,6 @@ export function QualityBoard({
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => onSelectReview(MOCK_QUALITY_REVIEW_ID)}
-          className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-primary/30 bg-primary/10 text-primary hover:bg-primary/20 text-xs font-bold uppercase transition-all shadow-2xs cursor-pointer self-start sm:self-auto"
-          title="Abrir chat de 34 mensajes con 3 tramos y hallazgos para probar el scroll independiente"
-        >
-          <span>🧪 Probar Scroll (34 msgs)</span>
-        </button>
       </div>
 
       {pendingCount > 0 && (

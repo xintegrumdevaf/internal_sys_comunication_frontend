@@ -12,7 +12,6 @@ import { DepartmentCasesBulkImportModal } from "./DepartmentCasesBulkImportModal
 import { DepartmentsTable } from "./DepartmentsTable";
 import { DepartmentWorkspace, type DepartmentFormState } from "./DepartmentWorkspace";
 import { DepartmentsMetricsHeader } from "./DepartmentsMetricsHeader";
-import { MOCK_FACTURACION_CASES } from "@/modules/identity/domain/department-mocks";
 import type { CaseItemForm } from "./DepartmentCaseFormCard";
 
 const emptyForm: DepartmentFormState = {
@@ -125,7 +124,6 @@ export function DepartmentsDirectoryPanel({
       setEditingId(deptId);
       setDeletedCaseIds([]);
 
-      const isBilling = dept.slug === "billing" || dept.name.toLowerCase().includes("factur");
       const hasCached = Boolean(casesCache[deptId] && casesCache[deptId].length > 0);
       const hasDeptCases = Boolean(dept.cases && dept.cases.length > 0);
 
@@ -133,9 +131,7 @@ export function DepartmentsDirectoryPanel({
         ? toCaseItemForms(casesCache[deptId])
         : hasDeptCases
           ? toCaseItemForms(dept.cases!)
-          : isBilling
-            ? toCaseItemForms(MOCK_FACTURACION_CASES)
-            : [];
+          : [];
 
       const nextForm: DepartmentFormState = {
         name: dept.name,
@@ -347,13 +343,6 @@ export function DepartmentsDirectoryPanel({
           onAddCase={handleAddCase}
           onUpdateCase={handleUpdateCase}
           onRemoveCase={handleRemoveCase}
-          onLoadMockCases={() => {
-            setForm((prev) => ({
-              ...prev,
-              cases: toCaseItemForms(MOCK_FACTURACION_CASES),
-            }));
-            toast.success("33 casos de prueba cargados en el workspace.");
-          }}
         />
       ) : (
         /* Vista de Directorio y Métricas */
