@@ -87,35 +87,54 @@ export function AgentPresenceMenu({
       : "bg-sky-500";
 
   return (
-    <div className="relative" ref={menuRef}>
-      <button
-        type="button"
-        disabled={updating}
-        onClick={() => setOpen((v) => !v)}
-        title={
-          needsAutoAssignAttention
-            ? "Estás en línea, pero la asignación automática está apagada (clic para activarla)"
-            : "Gestionar presencia (disponibilidad) y asignación automática de casos"
-        }
-        className={`flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] font-semibold transition-all shadow-xs cursor-pointer ${pillClasses}`}
-      >
-        {needsAutoAssignAttention ? (
-          <span className="relative flex size-2.5 shrink-0" aria-hidden="true">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75" />
-            <span className="relative inline-flex rounded-full size-2.5 bg-amber-500" />
-          </span>
-        ) : (
-          <span className={`size-2 rounded-full ${dotClasses}`} />
-        )}
-        {needsAutoAssignAttention && (
-          <ZapOff className="size-3 text-amber-600 dark:text-amber-400 shrink-0" />
-        )}
-        <span className="hidden sm:inline font-bold">{summaryLabel}</span>
-        <ChevronDown
-          className="size-3 ml-0.5 opacity-75 transition-transform duration-200"
-          style={{ transform: open ? "rotate(180deg)" : "none" }}
-        />
-      </button>
+    <div className="relative flex items-center" ref={menuRef}>
+      {needsAutoAssignAttention ? (
+        <div className="inline-flex items-center rounded-full border border-amber-500/40 bg-amber-500/10 shadow-xs overflow-hidden">
+          <button
+            type="button"
+            disabled={updating}
+            onClick={() => setOpen((v) => !v)}
+            title="Estás en línea, pero la asignación automática está apagada"
+            className="flex items-center gap-1.5 pl-2.5 pr-2 py-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/15 transition-colors cursor-pointer"
+          >
+            <span className="relative flex size-2 shrink-0" aria-hidden="true">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75" />
+              <span className="relative inline-flex rounded-full size-2 bg-amber-500" />
+            </span>
+            <ZapOff className="size-3 text-amber-600 dark:text-amber-400 shrink-0" />
+            <span className="hidden md:inline font-bold whitespace-nowrap">{summaryLabel}</span>
+            <ChevronDown
+              className="size-3 opacity-75 transition-transform duration-200 shrink-0"
+              style={{ transform: open ? "rotate(180deg)" : "none" }}
+            />
+          </button>
+          <button
+            type="button"
+            disabled={updating}
+            onClick={() => void onChangeAutoAssign(true)}
+            title="Activar auto-asignación de casos ahora"
+            className="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-white text-[10px] font-bold transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+          >
+            <Zap className="size-3 shrink-0" />
+            <span>{updating ? "…" : "Activar"}</span>
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          disabled={updating}
+          onClick={() => setOpen((v) => !v)}
+          title="Gestionar presencia (disponibilidad) y asignación automática de casos"
+          className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full border text-[11px] font-semibold transition-all shadow-xs cursor-pointer ${pillClasses}`}
+        >
+          <span className={`size-2 rounded-full shrink-0 ${dotClasses}`} />
+          <span className="hidden sm:inline font-bold whitespace-nowrap">{summaryLabel}</span>
+          <ChevronDown
+            className="size-3 ml-0.5 opacity-75 transition-transform duration-200 shrink-0"
+            style={{ transform: open ? "rotate(180deg)" : "none" }}
+          />
+        </button>
+      )}
 
       {open && (
         <div className="absolute right-0 top-full mt-2 w-80 bg-card border border-border rounded-xl shadow-xl overflow-hidden z-50 animate-fade-up p-3.5 space-y-3.5">

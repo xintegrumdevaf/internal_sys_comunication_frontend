@@ -1547,42 +1547,17 @@ export function OperationalInbox({
           </div>
         </div>
 
-        {(() => {
-          const targetAgent =
-            agentFilter !== "all" && agentFilter !== "mine" && agentFilter !== "unassigned"
-              ? directory.find((a) => a.id === agentFilter)
-              : null;
-          const meterAgent = targetAgent ?? session;
-          const showTeamStrip = isSupervisorOrAdmin && !targetAgent && agentFilter !== "mine";
-
-          if (!meterAgent && !showTeamStrip) return null;
-
-          return (
-            <div className="mt-2.5 pt-2.5 border-t border-border/60 flex flex-wrap items-center justify-between gap-2.5">
-              {meterAgent && (
-                <AgentCapacityMeter
-                  agentId={meterAgent.id}
-                  agentLabel={targetAgent ? targetAgent.name : undefined}
-                  primaryDepartmentId={meterAgent.primaryDepartmentId}
-                  activeDepartmentIds={meterAgent.activeDepartmentIds}
-                  departments={departments}
-                  inboxConversations={conversations}
-                  isFilteredOrNonOpenTab={backendStatus !== "open" || Boolean(inboxDepartmentId)}
-                />
-              )}
-
-              {showTeamStrip && (
-                <TeamCapacityStrip
-                  conversations={conversations}
-                  departments={departments}
-                  agents={directory}
-                  selectedDepartmentId={inboxDepartmentId}
-                  onSelectAgent={(id) => setAgentFilter(id)}
-                />
-              )}
-            </div>
-          );
-        })()}
+        {isSupervisorOrAdmin &&
+          agentFilter !== "mine" &&
+          (agentFilter === "all" || agentFilter === "unassigned") && (
+            <TeamCapacityStrip
+              conversations={conversations}
+              departments={departments}
+              agents={directory}
+              selectedDepartmentId={inboxDepartmentId}
+              onSelectAgent={(id) => setAgentFilter(id)}
+            />
+          )}
       </div>
 
       <section className="grid grid-cols-12 lg:grid-rows-1 gap-4 flex-1 min-h-0 min-w-0 w-full">
@@ -1612,6 +1587,27 @@ export function OperationalInbox({
               </span>
             )}
           </div>
+          {(() => {
+            const targetAgent =
+              agentFilter !== "all" && agentFilter !== "mine" && agentFilter !== "unassigned"
+                ? directory.find((a) => a.id === agentFilter)
+                : null;
+            const meterAgent = targetAgent ?? session;
+            if (!meterAgent) return null;
+            return (
+              <div className="px-3 py-2 border-b border-border bg-muted/15 shrink-0">
+                <AgentCapacityMeter
+                  agentId={meterAgent.id}
+                  agentLabel={targetAgent ? targetAgent.name : undefined}
+                  primaryDepartmentId={meterAgent.primaryDepartmentId}
+                  activeDepartmentIds={meterAgent.activeDepartmentIds}
+                  departments={departments}
+                  inboxConversations={conversations}
+                  isFilteredOrNonOpenTab={backendStatus !== "open" || Boolean(inboxDepartmentId)}
+                />
+              </div>
+            );
+          })()}
           {/* Buscador integrado estilo WhatsApp Web */}
           <div className="p-2 sm:px-3 sm:py-2 border-b border-border bg-background/50 shrink-0">
             <div className="relative">

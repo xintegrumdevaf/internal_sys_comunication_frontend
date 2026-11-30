@@ -116,70 +116,70 @@ export function AgentCapacityMeter({
       <Tooltip>
         <TooltipTrigger asChild>
           <div
-            className={`inline-flex flex-wrap items-center gap-2.5 rounded-xl border px-3 py-1.5 shadow-2xs transition-colors duration-300 ${tone.shell}`}
+            className={`w-full flex flex-wrap items-center justify-between gap-2.5 rounded-xl border px-3 py-2 shadow-2xs transition-colors duration-300 ${tone.shell}`}
           >
-            {/* Anillo SVG compacto de ocupación */}
-            <div className="relative size-6 shrink-0 grid place-items-center" aria-hidden="true">
-              <svg className="size-6 -rotate-90" viewBox="0 0 24 24">
-                <circle
-                  cx="12"
-                  cy="12"
-                  r={radius}
-                  fill="none"
-                  strokeWidth="2.5"
-                  className="stroke-muted-foreground/20"
-                />
-                <circle
-                  cx="12"
-                  cy="12"
-                  r={radius}
-                  fill="none"
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
-                  strokeDasharray={circumference}
-                  strokeDashoffset={dashOffset}
-                  className={`${tone.stroke} transition-all duration-500`}
-                />
-              </svg>
-              <span className="absolute text-[9px] font-mono font-extrabold text-foreground">
-                {totalActive}
-              </span>
-            </div>
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              {/* Anillo SVG compacto de ocupación */}
+              <div className="relative size-7 shrink-0 grid place-items-center" aria-hidden="true">
+                <svg className="size-7 -rotate-90" viewBox="0 0 24 24">
+                  <circle
+                    cx="12"
+                    cy="12"
+                    r={radius}
+                    fill="none"
+                    strokeWidth="2.5"
+                    className="stroke-muted-foreground/20"
+                  />
+                  <circle
+                    cx="12"
+                    cy="12"
+                    r={radius}
+                    fill="none"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeDasharray={circumference}
+                    strokeDashoffset={dashOffset}
+                    className={`${tone.stroke} transition-all duration-500`}
+                  />
+                </svg>
+                <span className="absolute text-[9px] font-mono font-extrabold text-foreground">
+                  {totalActive}
+                </span>
+              </div>
 
-            <div className="flex items-center gap-2">
-              <div className="leading-tight">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[11px] font-bold text-foreground">
+              <div className="min-w-0 flex-1 leading-tight">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="text-[11px] font-bold text-foreground truncate">
                     {agentLabel ? `Cupo de ${agentLabel}` : "Mi cupo activo"}
                   </span>
                   {singleDept && (
-                    <span className="text-[10px] font-medium text-muted-foreground">
+                    <span className="text-[10px] font-medium text-muted-foreground truncate">
                       · {singleDept.departmentName}
                     </span>
                   )}
                 </div>
-                <div className="mt-0.5 flex items-center gap-2">
-                  <div className="w-20 h-1.5 rounded-full bg-muted overflow-hidden">
+                <div className="mt-1 flex items-center gap-2">
+                  <div className="flex-1 max-w-[110px] h-1.5 rounded-full bg-muted overflow-hidden">
                     <div
                       className={`h-full rounded-full transition-all duration-500 ${tone.bar}`}
                       style={{ width: `${pct}%` }}
                     />
                   </div>
-                  <span className="font-mono text-[11px] font-extrabold text-foreground">
+                  <span className="font-mono text-[11px] font-extrabold text-foreground shrink-0">
                     {totalActive} / {totalCapacity}
                   </span>
                 </div>
               </div>
-
-              <span
-                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${tone.badge}`}
-              >
-                {tone.statusText}
-              </span>
             </div>
 
+            <span
+              className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${tone.badge}`}
+            >
+              {tone.statusText}
+            </span>
+
             {byDepartment.length > 1 && (
-              <div className="flex items-center gap-1.5 pl-2 border-l border-border/60 flex-wrap">
+              <div className="w-full flex items-center gap-1.5 pt-1.5 border-t border-border/50 flex-wrap">
                 {byDepartment.map((item) => (
                   <span
                     key={item.departmentId}

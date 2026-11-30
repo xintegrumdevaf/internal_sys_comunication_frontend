@@ -37,7 +37,6 @@ import {
 } from "@/modules/identity/application/use-session";
 import { useSessionInactivity } from "@/modules/identity/application/use-session-inactivity";
 import { AgentPresenceMenu } from "@/modules/identity/ui/AgentPresenceMenu";
-import { AutoAssignOffBanner } from "@/modules/identity/ui/AutoAssignOffBanner";
 import { MustChangePasswordModal } from "@/modules/identity/ui/MustChangePasswordModal";
 import { Switch } from "@/components/ui/switch";
 import { changePassword } from "@/modules/identity/infrastructure/auth.gateway";
@@ -424,19 +423,19 @@ export function AppShell({
 
       {/* Área Principal */}
       <main className="flex-1 flex flex-col overflow-hidden min-w-0 h-full">
-        <header className="h-14 border-b border-border bg-card flex items-center justify-between px-4 sm:px-6 shrink-0 gap-3">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="h-14 border-b border-border bg-card flex items-center justify-between px-3 sm:px-6 shrink-0 gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
             {!isErpEmbed && (
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
-                className="lg:hidden p-1.5 -ml-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-foreground/5 shrink-0 transition-colors"
+                className="lg:hidden p-1.5 -ml-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-foreground/5 shrink-0 transition-colors"
                 aria-label="Abrir menú de navegación"
               >
                 <Menu className="size-5" />
               </button>
             )}
-            <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
               <div className="size-7 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
                 <Icon className="size-4" />
               </div>
@@ -446,15 +445,7 @@ export function AppShell({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            <AutoAssignOffBanner
-              role={session.role}
-              availabilityStatus={availabilityStatus}
-              autoAssignEnabled={autoAssignEnabled}
-              updating={updatingAvailability}
-              onActivate={() => setAvailability(true)}
-            />
-
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             <AgentPresenceMenu
               role={session.role}
               availabilityStatus={availabilityStatus}
@@ -468,7 +459,7 @@ export function AppShell({
               onToggleDepartmentQueue={toggleDepartmentQueue}
             />
 
-            <div className="hidden md:flex items-center gap-1.5 px-3 py-1 rounded-full bg-background border border-border text-[11px] text-muted-foreground font-medium">
+            <div className="hidden xl:flex items-center gap-1.5 px-3 py-1 rounded-full bg-background border border-border text-[11px] text-muted-foreground font-medium">
               {connected ? (
                 <>
                   <span className="size-2 rounded-full bg-emerald-500 animate-pulse" />
@@ -486,7 +477,7 @@ export function AppShell({
 
             <ThemeToggle variant="dropdown" />
 
-            <div className="flex items-center gap-1.5 px-2.5 py-1 bg-primary/10 text-primary text-[10px] font-extrabold uppercase rounded-full ring-1 ring-primary/20">
+            <div className="hidden md:inline-flex items-center px-2.5 py-1 bg-primary/10 text-primary text-[10px] font-extrabold uppercase rounded-full ring-1 ring-primary/20 max-w-[150px] truncate">
               {session.roleLabel}
             </div>
           </div>
