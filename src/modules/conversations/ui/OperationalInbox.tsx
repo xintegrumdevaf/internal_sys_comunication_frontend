@@ -1552,50 +1552,33 @@ export function OperationalInbox({
             agentFilter !== "all" && agentFilter !== "mine" && agentFilter !== "unassigned"
               ? directory.find((a) => a.id === agentFilter)
               : null;
+          const meterAgent = targetAgent ?? session;
 
-          if (targetAgent) {
-            return (
-              <AgentCapacityMeter
-                agentId={targetAgent.id}
-                agentLabel={targetAgent.name}
-                primaryDepartmentId={targetAgent.primaryDepartmentId}
-                activeDepartmentIds={targetAgent.activeDepartmentIds}
-                departments={departments}
-                inboxConversations={conversations}
-                isFilteredOrNonOpenTab={backendStatus !== "open" || Boolean(inboxDepartmentId)}
-              />
-            );
-          }
+          return (
+            <>
+              {meterAgent && (
+                <AgentCapacityMeter
+                  agentId={meterAgent.id}
+                  agentLabel={targetAgent ? targetAgent.name : undefined}
+                  primaryDepartmentId={meterAgent.primaryDepartmentId}
+                  activeDepartmentIds={meterAgent.activeDepartmentIds}
+                  departments={departments}
+                  inboxConversations={conversations}
+                  isFilteredOrNonOpenTab={backendStatus !== "open" || Boolean(inboxDepartmentId)}
+                />
+              )}
 
-          if (
-            session?.role === "agent" ||
-            (session?.role === "manager" && agentFilter === "mine")
-          ) {
-            return (
-              <AgentCapacityMeter
-                agentId={session.id}
-                primaryDepartmentId={session.primaryDepartmentId}
-                activeDepartmentIds={session.activeDepartmentIds}
-                departments={departments}
-                inboxConversations={conversations}
-                isFilteredOrNonOpenTab={backendStatus !== "open" || Boolean(inboxDepartmentId)}
-              />
-            );
-          }
-
-          if (isSupervisorOrAdmin) {
-            return (
-              <TeamCapacityStrip
-                conversations={conversations}
-                departments={departments}
-                agents={directory}
-                selectedDepartmentId={inboxDepartmentId}
-                onSelectAgent={(id) => setAgentFilter(id)}
-              />
-            );
-          }
-
-          return null;
+              {isSupervisorOrAdmin && !targetAgent && agentFilter !== "mine" && (
+                <TeamCapacityStrip
+                  conversations={conversations}
+                  departments={departments}
+                  agents={directory}
+                  selectedDepartmentId={inboxDepartmentId}
+                  onSelectAgent={(id) => setAgentFilter(id)}
+                />
+              )}
+            </>
+          );
         })()}
       </div>
 
