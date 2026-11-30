@@ -387,6 +387,17 @@ export function AppShell({
             />
           </button>
         </div>
+        <div className="mt-1.5 px-2 flex items-center justify-between text-[10px] font-mono text-muted-foreground/75">
+          <span>GoTicket Web</span>
+          <span
+            title={`Versión desplegada: v${import.meta.env.VITE_APP_VERSION ?? "0.2.32"}${
+              import.meta.env.VITE_BUILD_DATE ? ` · Build ${import.meta.env.VITE_BUILD_DATE}` : ""
+            }`}
+            className="px-1.5 py-0.5 rounded bg-muted/60 border border-border/60 font-semibold text-muted-foreground"
+          >
+            v{import.meta.env.VITE_APP_VERSION ?? "0.2.32"}
+          </span>
+        </div>
       </div>
     </>
   );
