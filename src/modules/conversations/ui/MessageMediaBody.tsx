@@ -193,17 +193,27 @@ export function MessageMediaBody({
     );
   }
 
-  // Detección estricta de mensaje de ubicación (solo para mensajes de tipo location o con coordenadas reales)
+  // Detección estricta de mensaje de ubicación (solo para mensajes de tipo location,
+  // placeholders exactos de ubicación o mensajes con coordenadas GPS reales)
   const rawContent = `${message.body || ""} ${message.mediaId || ""} ${message.filename || ""} ${message.caption || ""}`;
-  const coordMatch = rawContent.match(/([-+]?\d{1,2}\.\d+)\s*,\s*([-+]?\d{1,3}\.\d+)/);
-  const hasCoordinates = Boolean(coordMatch);
-  const isCustomerPin =
-    message.author === "customer" &&
-    (hasCoordinates || /location|ubicaci[oó]n|📍/i.test(message.body || ""));
+  const coordMatch = rawContent.match(/([-+]?\d{1,2}\.\d{3,})\s*,\s*([-+]?\d{1,3}\.\d{3,})/);
+  const parsedLat = coordMatch?.[1] ? Number.parseFloat(coordMatch[1]) : null;
+  const parsedLng = coordMatch?.[2] ? Number.parseFloat(coordMatch[2]) : null;
+  const hasCoordinates =
+    parsedLat !== null &&
+    parsedLng !== null &&
+    !Number.isNaN(parsedLat) &&
+    !Number.isNaN(parsedLng) &&
+    Math.abs(parsedLat) <= 90 &&
+    Math.abs(parsedLng) <= 180;
+  const trimmedBody = (message.body || "").trim();
+  const isExactLocationPlaceholder =
+    /^(?:📍\s*)?(?:location|ubicaci[oó]n)$/i.test(trimmedBody) ||
+    /^\[location\]$/i.test(trimmedBody);
   const isLocation =
     message.type === "location" ||
-    isCustomerPin ||
-    (hasCoordinates && Boolean(message.mediaId?.includes("maps")));
+    hasCoordinates ||
+    (message.author === "customer" && isExactLocationPlaceholder);
 
   if (isLocation) {
     let lat: number | null = null;

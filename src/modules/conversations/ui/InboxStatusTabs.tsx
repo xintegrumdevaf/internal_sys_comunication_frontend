@@ -81,8 +81,8 @@ export function InboxStatusTabs({
 
   return (
     <TooltipProvider delayDuration={150}>
-      <div className="flex items-center gap-1.5 overflow-x-auto max-w-full">
-        <div className="flex rounded-lg bg-background border border-border p-0.5 gap-1 shrink-0">
+      <div className="flex items-center gap-1 overflow-x-auto max-w-full min-w-0">
+        <div className="flex rounded-lg bg-background border border-border p-0.5 gap-0.5 shrink-0">
           {tabs.map((tab) => {
             const isActive = activeTab === tab.value;
             return (
@@ -91,7 +91,7 @@ export function InboxStatusTabs({
                   <button
                     type="button"
                     onClick={() => onTabChange(tab.value)}
-                    className={`px-3 py-1.5 rounded-md text-[11px] font-bold transition-all flex items-center gap-1.5 shrink-0 cursor-pointer ${
+                    className={`px-2 py-1 rounded-md text-[11px] font-bold transition-all flex items-center gap-1 shrink-0 cursor-pointer whitespace-nowrap ${
                       isActive
                         ? "bg-primary text-primary-foreground shadow-xs"
                         : "text-muted-foreground hover:text-foreground hover:bg-foreground/5"
@@ -100,7 +100,7 @@ export function InboxStatusTabs({
                     <span>{tab.label}</span>
                     {tab.badge != null && tab.badge > 0 && (
                       <span
-                        className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold ${
+                        className={`px-1 py-0 leading-4 rounded-full text-[10px] font-mono font-extrabold tabular-nums ${
                           isActive
                             ? "bg-primary-foreground/20 text-primary-foreground"
                             : (tab.badgeColor ?? "bg-muted text-foreground")
@@ -138,7 +138,7 @@ export function InboxStatusTabs({
               type="button"
               aria-label="Guía de estados de atención"
               title="Guía de estados de atención"
-              className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted/50 rounded-lg transition-colors shrink-0"
+              className="p-1 text-muted-foreground hover:text-foreground hover:bg-muted/50 rounded-lg transition-colors shrink-0"
             >
               <Info className="size-4" />
             </button>

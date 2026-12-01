@@ -886,7 +886,22 @@ export function useOperationalInbox(options: InboxOptions = {}) {
     setSending(true);
     try {
       const result = await conversationGateway.deriveConversation(selectedId, departmentId, reason);
-      toast.success(`Conversación derivada a ${result.departmentName}`);
+      toast.success(
+        result.reopened
+          ? `Conversación reabierta y derivada a ${result.departmentName}`
+          : `Conversación derivada a ${result.departmentName}`,
+      );
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === selectedId
+            ? {
+                ...c,
+                status: "open",
+                activeCaseId: result.caseId,
+              }
+            : c,
+        ),
+      );
       await loadThread(selectedId);
       scheduleSilentReload();
       return true;

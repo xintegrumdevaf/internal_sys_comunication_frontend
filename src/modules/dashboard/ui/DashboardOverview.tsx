@@ -186,17 +186,17 @@ export function DashboardOverview({ initialFilters }: DashboardOverviewProps) {
   return (
     <div className="space-y-6 animate-fade-up">
       {/* Header del Centro de Operaciones */}
-      <section className="p-4 sm:p-5 rounded-2xl border border-border bg-card shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
+      <section className="p-4 sm:p-5 rounded-2xl border border-border bg-card shadow-xs flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-start sm:items-center gap-3 min-w-0 max-w-full flex-1 basis-[410px]">
           <div className="size-11 rounded-2xl bg-primary/10 text-primary grid place-items-center shrink-0 shadow-xs ring-1 ring-primary/20">
             <Sparkles className="size-5" />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
+          <div className="min-w-0">
+            <div className="flex items-center flex-wrap gap-2">
               <h2 className="text-base sm:text-lg font-extrabold text-foreground tracking-tight">
                 Centro de Mando Operativo
               </h2>
-              <span className="px-2.5 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-extrabold uppercase">
+              <span className="px-2.5 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-extrabold uppercase shrink-0">
                 {session.role === "admin" ? "Administrador" : "Jefe de Área"}
               </span>
             </div>
@@ -207,29 +207,29 @@ export function DashboardOverview({ initialFilters }: DashboardOverviewProps) {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap max-w-full">
           <button
             type="button"
             onClick={() => setIsReportModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border bg-background hover:bg-muted text-foreground text-xs font-semibold transition-all shadow-xs cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border bg-background hover:bg-muted text-foreground text-xs font-semibold transition-all shadow-xs cursor-pointer whitespace-nowrap"
           >
-            <Printer className="size-3.5 text-sky-600 dark:text-sky-400" />
+            <Printer className="size-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
             <span>Reporte Ejecutivo</span>
           </button>
           <Link
             to="/analytics"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border bg-background hover:bg-muted text-foreground text-xs font-semibold transition-all shadow-xs"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border bg-background hover:bg-muted text-foreground text-xs font-semibold transition-all shadow-xs whitespace-nowrap"
           >
-            <TrendingUp className="size-3.5 text-primary" />
+            <TrendingUp className="size-3.5 text-primary shrink-0" />
             <span>Analíticas Detalladas</span>
           </Link>
           <Link
             to="/bandeja"
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-bold uppercase tracking-wider hover:bg-primary/90 transition-all shadow-xs"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-bold uppercase tracking-wider hover:bg-primary/90 transition-all shadow-xs whitespace-nowrap"
           >
-            <Inbox className="size-3.5" />
+            <Inbox className="size-3.5 shrink-0" />
             <span>Ir a Bandeja</span>
-            <ArrowRight className="size-3.5" />
+            <ArrowRight className="size-3.5 shrink-0" />
           </Link>
         </div>
       </section>
