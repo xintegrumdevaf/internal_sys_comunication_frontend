@@ -295,3 +295,48 @@ Evita el bloqueo de CORS al autenticarse o consultar departamentos desde el fron
 
 **Qué no revertir.**
 No condicionar `Access-Control-Allow-Credentials` a un set incompleto en peticiones preflight válidas en entornos de desarrollo local. Registro del cambio: `CHANGELOG.md` `[0.2.31]`.
+
+## 21. Reapertura y Derivación de Conversaciones Resueltas/Cerradas (`CasePanel.tsx`, `OperationalInbox.tsx`, `use-operational-inbox.ts`, `conversation.gateway.ts`)
+
+**Qué se cambió (2026-12-01).**
+
+- En `OperationalInbox.tsx`: se amplió la prop `onDeriveConversation` (escritorio y móvil) para activarse tanto cuando no existe `activeCase` como cuando el último caso está en estado terminal (`COMPLETED`, `EXPIRED`, `CANCELLED`), pasando `conversationStatus={selected?.status}` a `CasePanel`.
+- En `CasePanel.tsx`: se añadió el botón _"Reabrir y derivar a un área"_ con selector de área destino (preseleccionando el área del caso anterior si existe) y campo de motivo de reapertura, disponible en conversaciones sin caso y en casos finalizados.
+- En `conversation.gateway.ts` y `use-operational-inbox.ts`: se añadió `reopened?: boolean` a la respuesta de `deriveConversation`, se muestra toast específico de reapertura y se actualiza optimistamente la conversación a `status: "open"` con el nuevo `activeCaseId`.
+
+**Por qué.**
+En operación diaria, clientes con conversaciones ya resueltas o cerradas vuelven a enviar comprobantes o requieren seguimiento en otra área; antes el operador no tenía forma directa desde el panel de caso de reabrir y derivar la conversación en una sola acción.
+
+**Qué no revertir.**
+No limitar `onDeriveConversation` únicamente a `!activeCase && (status === "open" || status === "pending")` ni eliminar la actualización optimista de `status: "open"` y `activeCaseId` en `use-operational-inbox.ts`. Registro del cambio: `CHANGELOG.md` `[Unreleased]`.
+
+## 22. Detección Estricta de Ubicaciones GPS en Mensajes de Chat (`MessageMediaBody.tsx`, `MessageMediaBody.test.tsx`)
+
+**Qué se cambió (2026-12-01).**
+
+- En `MessageMediaBody.tsx`: se endureció la condición `isLocation` para aceptar únicamente mensajes `type === "location"`, coordenadas GPS reales con al menos 3 decimales dentro de rangos geográficos válidos (`|lat| <= 90`, `|lng| <= 180`), o mensajes de cliente cuyo texto recortado sea exactamente un placeholder de ubicación (`"📍 Location"`, `"location"`, `"ubicación"`, `"[location]"`).
+- En `MessageMediaBody.test.tsx`: se añadieron 3 pruebas de regresión cubriendo texto libre con la palabra `"ubicación"`, pines GPS reales y el placeholder exacto `"📍 Location"`.
+
+**Por qué.**
+La expresión regular previa (`/location|ubicaci[oó]n|📍/i`) detectaba cualquier mensaje de texto normal donde el cliente escribiera la palabra `"ubicación"` (p. ej., pidiendo la dirección de la oficina para entregar un router) y lo reemplazaba por la tarjeta _"Ubicación compartida"_, ocultando por completo el mensaje real del cliente.
+
+**Qué no revertir.**
+No volver a evaluar la palabra `"ubicación"` o `"location"` como subcadena libre dentro de `message.body` para decidir si renderizar la tarjeta de mapa. Registro del cambio: `CHANGELOG.md` `[Unreleased]`.
+
+## 23. Ajustes Responsivos de UI en Dashboard y Bandeja Operativa (`DashboardOverview.tsx`, `InboxStatusTabs.tsx`, `OperationalInbox.tsx`, `ZernioSyncControl.tsx`, `TeamCapacityStrip.tsx`, `AgentCapacityMeter.tsx`)
+
+**Qué se cambió (2026-12-01).**
+
+- **Header del Dashboard (`DashboardOverview.tsx`)**: se cambió el `<section>` del _Centro de Mando Operativo_ a `flex flex-wrap items-center justify-between gap-4`, se agregó `min-w-0 max-w-full flex-1 basis-[410px]` al bloque del título y se removió `shrink-0` del contenedor de botones (manteniendo `flex-wrap max-w-full` y `whitespace-nowrap` en cada botón).
+- **Barra de filtros de Bandeja (`InboxStatusTabs.tsx`, `OperationalInbox.tsx`, `ZernioSyncControl.tsx`, `TeamCapacityStrip.tsx`)**: se compactaron los paddings, gaps y badges (`tabular-nums`) de las 6 pestañas de estado, los anchos mínimos de los selectores de `Área`/`Agente` (mostrando los prefijos de texto desde `2xl` con `aria-label`/`title`), el botón `Alertas SLA` y el botón de sincronización (`Sincronizar` debajo de `1680px`, `Sincronizar WhatsApp` en pantallas anchas), junto con la franja inferior `TeamCapacityStrip` (`Equipo:`).
+- **Cupo activo inline (`AgentCapacityMeter.tsx`, `AgentCapacityMeter.test.tsx`, `OperationalInbox.tsx`)**: se eliminó el anillo circular SVG redundante y la franja separada debajo del encabezado de la lista; `AgentCapacityMeter` se integró directamente junto a `N conversación(es)` como una píldora compacta con una única barra de progreso (`role="progressbar"`) y el contador `ocupados/tope`, conservando el desglose completo (área, cupos libres y multi-departamento) en el tooltip.
+- **Calidad (`quality.gateway.test.ts`)**: se eliminó la prueba obsoleta `mock-chat-largo-scroll` tras haberse removido los mocks en runtime del gateway (`a187ea6`).
+
+**Por qué.**
+
+1. En el Dashboard con sidebar abierto (`1024px`–`1279px`), el `shrink-0` en el bloque de 3 botones provocaba que el botón `IR A BANDEJA` sobresaliera fuera de la tarjeta y partiera el título en varias líneas.
+2. En producción, al haber contadores de 2 a 4 dígitos en todas las pestañas (`47`, `8`, `26`, `27`, `2997`, `624`), los filtros saltaban a una segunda línea y, combinados con la nueva sección inferior de `Equipo:`, ocupaban 3 filas verticales sobre la bandeja.
+3. El medidor de cupo activo previo duplicaba visualmente el indicador (anillo + barra) y ocupaba un bloque extra encima del buscador de conversaciones.
+
+**Qué no revertir.**
+No reintroducir `shrink-0` en el contenedor de botones del header de `DashboardOverview.tsx`. No ampliar de nuevo los paddings de `InboxStatusTabs` sin verificar que las 6 pestañas con contadores de 4 dígitos y los filtros permanezcan en una sola línea. No volver a separar `AgentCapacityMeter` en una fila aparte ni duplicar el anillo circular junto a la barra. Registro del cambio: `CHANGELOG.md` `[Unreleased]`.
