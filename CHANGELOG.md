@@ -6,6 +6,9 @@ All notable changes to this project will be documented in this file.
 
 ### Added & Changed
 
+- **Cálculo preciso de SLA sin falsos positivos tras transferencias o campañas (`conversation.ts`, `sla-config.ts`, `sla-config.test.ts`)**:
+  - _Problema_: `calculateConversationSla` evaluaba únicamente `lastMessagePreview.author`, por lo que cualquier evento `system` posterior a una respuesta de asesor o campaña (p. ej., una transferencia de área) disparaba falsamente la alerta de _Sin respuesta_.
+  - _Solución_: Se consumen `lastCustomerMessageAt` y `lastAgentMessageAt` cuando están disponibles para verificar si ya existió respuesta humana o de campaña posterior al último mensaje entrante del cliente (y se omite espera cuando el chat solo tiene mensajes salientes), respaldado con 3 pruebas nuevas en `sla-config.test.ts`.
 - **Reapertura y derivación directa de conversaciones resueltas o cerradas (`CasePanel.tsx`, `OperationalInbox.tsx`, `use-operational-inbox.ts`, `conversation.gateway.ts`)**:
   - _Problema_: Cuando un cliente enviaba nueva información sobre una conversación ya resuelta o cerrada (o un supervisor necesitaba reactivar un caso finalizado), `CasePanel` no ofrecía acción para reabrir y derivar a un área en un solo paso.
   - _Solución_: Se habilitó `onDeriveConversation` también para casos terminales (`COMPLETED`, `EXPIRED`, `CANCELLED`) en escritorio y móvil, se agregó el botón y formulario _"Reabrir y derivar a un área"_ en `CasePanel.tsx` (preseleccionando el área previa y solicitando motivo), se tipó `reopened?: boolean` en `deriveConversation` y se aplicó actualización optimista a `status: "open"` con toast diferenciado en `use-operational-inbox.ts`.
