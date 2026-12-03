@@ -14,6 +14,23 @@ export type ContractDto = {
   createdAt: string;
 };
 
+const VISIBLE_CONTRACT_STATUSES = new Set(["ACTIVO", "ACTIVE", "CORTADO", "CORTESIA"]);
+
+export function isVisibleContractStatus(status: string | null | undefined): boolean {
+  if (!status) return false;
+  const normalized = status
+    .trim()
+    .toUpperCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+  return VISIBLE_CONTRACT_STATUSES.has(normalized);
+}
+
+export function filterVisibleContracts(contracts: ContractDto[] | null | undefined): ContractDto[] {
+  if (!contracts || contracts.length === 0) return [];
+  return contracts.filter((c) => isVisibleContractStatus(c.status));
+}
+
 export type CustomerDto = {
   id: string;
   fullName: string | null;

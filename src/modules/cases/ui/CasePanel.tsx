@@ -45,6 +45,7 @@ import type { DepartmentDto } from "@/modules/identity/domain/department";
 import { useSession } from "@/modules/identity/application/use-session";
 import { CompleteCaseModal } from "@/modules/cases/ui/CompleteCaseModal";
 import { ScheduleCaseModal } from "@/modules/cases/ui/ScheduleCaseModal";
+import { filterVisibleContracts } from "@/modules/customers/domain/customer";
 
 export type CasePanelAgentOption = {
   id: string;
@@ -261,83 +262,90 @@ function CaseContextBody({
   return (
     <div className="space-y-1.5 text-[11px] font-mono">
       {/* Selector interactivo de Contratos */}
-      {customerContracts && customerContracts.length > 1 && (
-        <div className="p-2 mb-2 rounded-lg bg-muted/40 border border-border/60 space-y-1.5 font-sans">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] uppercase font-bold text-muted-foreground flex items-center gap-1.5">
-              <Layers className="size-3 text-primary" /> Contratos del cliente (
-              {customerContracts.length})
-            </span>
-            <span className="text-[9px] text-muted-foreground">Clic para alternar</span>
+      {(() => {
+        const displayContracts = filterVisibleContracts(customerContracts);
+        if (displayContracts.length <= 1) return null;
+        return (
+          <div className="p-2 mb-2 rounded-lg bg-muted/40 border border-border/60 space-y-1.5 font-sans">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] uppercase font-bold text-muted-foreground flex items-center gap-1.5">
+                <Layers className="size-3 text-primary" /> Contratos del cliente (
+                {displayContracts.length})
+              </span>
+              <span className="text-[9px] text-muted-foreground">Clic para alternar</span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {displayContracts.map((c) => {
+                const isSelected =
+                  activeContract &&
+                  (activeContract.id === c.id ||
+                    activeContract.contractNumber === c.contractNumber);
+                const label = c.contractNumber ? "#" + c.contractNumber : c.sector || "Contrato";
+                const sectorBadge = c.sector ? c.sector.toUpperCase() : null;
+                const normalizedStatus = c.status?.toLowerCase().trim() || "";
+                const isInactive = [
+                  "anulado",
+                  "retirado",
+                  "rechazado",
+                  "inactivo",
+                  "cancelado",
+                  "baja",
+                ].includes(normalizedStatus);
+                const isStrictlyActive =
+                  normalizedStatus === "activo" || normalizedStatus === "active";
+                return (
+                  <button
+                    key={c.id || c.contractNumber}
+                    type="button"
+                    onClick={() => onSelectContract?.(c.id || c.contractNumber)}
+                    className={cn(
+                      "px-2.5 py-1 rounded-md text-xs font-semibold border transition cursor-pointer flex items-center gap-1.5 shadow-2xs active:scale-95",
+                      isSelected
+                        ? "bg-primary text-primary-foreground border-primary ring-1 ring-primary/30"
+                        : isInactive
+                          ? "bg-destructive/10 text-destructive/80 border-destructive/25 hover:bg-destructive/20"
+                          : "bg-background/80 text-foreground border-border hover:bg-muted",
+                    )}
+                  >
+                    <span>{label}</span>
+                    {c.status && (
+                      <span
+                        className={cn(
+                          "px-1 py-0.2 rounded text-[8px] font-mono uppercase font-bold",
+                          isSelected
+                            ? "bg-primary-foreground/20 text-primary-foreground"
+                            : isInactive
+                              ? "bg-destructive/20 text-destructive"
+                              : isStrictlyActive
+                                ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                                : "bg-muted text-muted-foreground",
+                        )}
+                      >
+                        {c.status}
+                      </span>
+                    )}
+                    {sectorBadge && (
+                      <span
+                        className={cn(
+                          "px-1 py-0.2 rounded text-[9px] font-mono uppercase",
+                          isSelected
+                            ? "bg-primary-foreground/20 text-primary-foreground"
+                            : "bg-muted text-muted-foreground",
+                        )}
+                      >
+                        {sectorBadge}
+                      </span>
+                    )}
+                    {isSelected && (
+                      <span className="size-1.5 rounded-full bg-emerald-400 shrink-0" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-          <div className="flex flex-wrap gap-1.5">
-            {customerContracts.map((c) => {
-              const isSelected =
-                activeContract &&
-                (activeContract.id === c.id || activeContract.contractNumber === c.contractNumber);
-              const label = c.contractNumber ? "#" + c.contractNumber : c.sector || "Contrato";
-              const sectorBadge = c.sector ? c.sector.toUpperCase() : null;
-              const normalizedStatus = c.status?.toLowerCase().trim() || "";
-              const isInactive = [
-                "anulado",
-                "retirado",
-                "rechazado",
-                "inactivo",
-                "cancelado",
-                "baja",
-              ].includes(normalizedStatus);
-              const isStrictlyActive =
-                normalizedStatus === "activo" || normalizedStatus === "active";
-              return (
-                <button
-                  key={c.id || c.contractNumber}
-                  type="button"
-                  onClick={() => onSelectContract?.(c.id || c.contractNumber)}
-                  className={cn(
-                    "px-2.5 py-1 rounded-md text-xs font-semibold border transition cursor-pointer flex items-center gap-1.5 shadow-2xs active:scale-95",
-                    isSelected
-                      ? "bg-primary text-primary-foreground border-primary ring-1 ring-primary/30"
-                      : isInactive
-                        ? "bg-destructive/10 text-destructive/80 border-destructive/25 hover:bg-destructive/20"
-                        : "bg-background/80 text-foreground border-border hover:bg-muted",
-                  )}
-                >
-                  <span>{label}</span>
-                  {c.status && (
-                    <span
-                      className={cn(
-                        "px-1 py-0.2 rounded text-[8px] font-mono uppercase font-bold",
-                        isSelected
-                          ? "bg-primary-foreground/20 text-primary-foreground"
-                          : isInactive
-                            ? "bg-destructive/20 text-destructive"
-                            : isStrictlyActive
-                              ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                              : "bg-muted text-muted-foreground",
-                      )}
-                    >
-                      {c.status}
-                    </span>
-                  )}
-                  {sectorBadge && (
-                    <span
-                      className={cn(
-                        "px-1 py-0.2 rounded text-[9px] font-mono uppercase",
-                        isSelected
-                          ? "bg-primary-foreground/20 text-primary-foreground"
-                          : "bg-muted text-muted-foreground",
-                      )}
-                    >
-                      {sectorBadge}
-                    </span>
-                  )}
-                  {isSelected && <span className="size-1.5 rounded-full bg-emerald-400 shrink-0" />}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Contrato activo seleccionado */}
       {contract?.contractNumber && (
@@ -672,9 +680,14 @@ export function CasePanel({
       }>
     | undefined;
 
+  const visibleCustomerContracts = useMemo(
+    () => filterVisibleContracts(customerContracts),
+    [customerContracts],
+  );
+
   const effectiveContracts = useMemo<ContractDto[]>(() => {
-    if (customerContracts && customerContracts.length > 1) {
-      return customerContracts;
+    if (visibleCustomerContracts.length > 1) {
+      return visibleCustomerContracts;
     }
     if (rawCandidateContracts && rawCandidateContracts.length > 0) {
       return rawCandidateContracts.map((c) => ({
@@ -687,8 +700,8 @@ export function CasePanel({
         address: c.address ?? c.label ?? null,
       })) as unknown as ContractDto[];
     }
-    return customerContracts ?? [];
-  }, [customerContracts, rawCandidateContracts]);
+    return visibleCustomerContracts;
+  }, [visibleCustomerContracts, rawCandidateContracts]);
 
   const activeContract = useMemo(() => {
     if (selectedContractId && effectiveContracts.length > 0) {
@@ -818,9 +831,18 @@ export function CasePanel({
         {validatedName && validatedName !== customerName && (
           <DataRow label="Nombre validado (cédula)" value={validatedName} />
         )}
-        {customerContractsCount !== undefined && customerContractsCount > 0 && (
-          <DataRow label="Contratos ISP" value={`${customerContractsCount} contrato(s)`} />
-        )}
+        {(() => {
+          const count = customerContracts
+            ? visibleCustomerContracts.length
+            : customerContractsCount;
+          if (count === undefined || count <= 0) return null;
+          return (
+            <DataRow
+              label="Contratos ISP"
+              value={count === 1 ? "1 contrato" : `${count} contratos`}
+            />
+          );
+        })()}
       </div>
       {customerTags && customerTags.length > 0 && (
         <div className="pt-1 flex flex-wrap gap-1">

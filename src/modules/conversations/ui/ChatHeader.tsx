@@ -17,7 +17,7 @@ import {
 } from "@/modules/conversations/domain/conversation";
 import { type CaseDto, caseStatusLabel, workflowLabel } from "@/modules/cases/domain/case";
 import { describeHumanHandling } from "@/modules/cases/domain/escalation-reason";
-import type { CustomerDto } from "@/modules/customers/domain/customer";
+import { filterVisibleContracts, type CustomerDto } from "@/modules/customers/domain/customer";
 import { ConversationAvatar } from "./ConversationAvatars";
 
 export interface ChatHeaderProps {
@@ -113,14 +113,18 @@ export function ChatHeader({
                 .filter(Boolean)
                 .join(" · ")}
             </span>
-            {selectedCustomer?.contracts && selectedCustomer.contracts.length > 0 && (
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-semibold bg-primary/10 text-primary border border-primary/20 shrink-0 ml-1">
-                <FileText className="size-2.5" />
-                {selectedCustomer.contracts.length === 1
-                  ? "1 contrato"
-                  : `${selectedCustomer.contracts.length} contratos`}
-              </span>
-            )}
+            {(() => {
+              const visibleContracts = filterVisibleContracts(selectedCustomer?.contracts);
+              if (visibleContracts.length === 0) return null;
+              return (
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-semibold bg-primary/10 text-primary border border-primary/20 shrink-0 ml-1">
+                  <FileText className="size-2.5" />
+                  {visibleContracts.length === 1
+                    ? "1 contrato"
+                    : `${visibleContracts.length} contratos`}
+                </span>
+              );
+            })()}
           </div>
         </div>
       </div>
