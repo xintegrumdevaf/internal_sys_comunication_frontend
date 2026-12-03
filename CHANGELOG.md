@@ -6,6 +6,9 @@ All notable changes to this project will be documented in this file.
 
 ### Added & Changed
 
+- **Visualización exclusiva de contratos vigentes y sincronización resiliente de bandeja (`customer.ts`, `ChatHeader.tsx`, `CasePanel.tsx`, `use-operational-inbox.ts`, `realtime-event.ts`, `realtime.gateway.ts`)**:
+  - Filtrado de contratos en `ChatHeader.tsx` y `CasePanel.tsx` mediante `filterVisibleContracts` para mostrar y contabilizar únicamente contratos en estado `Activo`, `Cortado` o `Cortesía`.
+  - Agregado soporte SSE para `HUMAN_UNASSIGNED` junto con un respaldo automático de sincronización al volver a la pestaña y cada 20s mientras está visible, evitando demoras si el stream SSE se interrumpe detrás de un proxy.
 - **Cálculo preciso de SLA sin falsos positivos tras transferencias o campañas (`conversation.ts`, `sla-config.ts`, `sla-config.test.ts`)**:
   - _Problema_: `calculateConversationSla` evaluaba únicamente `lastMessagePreview.author`, por lo que cualquier evento `system` posterior a una respuesta de asesor o campaña (p. ej., una transferencia de área) disparaba falsamente la alerta de _Sin respuesta_.
   - _Solución_: Se consumen `lastCustomerMessageAt` y `lastAgentMessageAt` cuando están disponibles para verificar si ya existió respuesta humana o de campaña posterior al último mensaje entrante del cliente (y se omite espera cuando el chat solo tiene mensajes salientes), respaldado con 3 pruebas nuevas en `sla-config.test.ts`.
