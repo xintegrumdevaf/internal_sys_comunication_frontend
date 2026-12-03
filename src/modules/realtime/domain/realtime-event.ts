@@ -42,6 +42,7 @@ export type RealtimeEvent =
       customerName?: string | null;
       customerPhone?: string | null;
     }
+  | { type: "HUMAN_UNASSIGNED"; caseId: string; conversationId?: string }
   | { type: "AUTOMATION_ENABLED"; caseId: string }
   | { type: "AUTOMATION_DISABLED"; caseId: string }
   | {

@@ -556,6 +556,7 @@ export function useOperationalInbox(options: InboxOptions = {}) {
         event.type === "CASE_ESCALATED" ||
         event.type === "CASE_CLAIMED" ||
         event.type === "HUMAN_ASSIGNED" ||
+        event.type === "HUMAN_UNASSIGNED" ||
         event.type === "AUTOMATION_ENABLED" ||
         event.type === "AUTOMATION_DISABLED" ||
         event.type === "CASE_SCHEDULED_REMINDER"
@@ -579,6 +580,28 @@ export function useOperationalInbox(options: InboxOptions = {}) {
       }
     });
   }, [scheduleSilentReload, loadThread]);
+
+  // Respaldo ante caídas silenciosas de SSE: sincroniza al volver a la pestaña y cada 20s si está visible.
+  useEffect(() => {
+    if (!session?.id) return;
+    const onVisibleOrFocus = () => {
+      if (typeof document === "undefined" || document.visibilityState === "visible") {
+        scheduleSilentReload(100);
+      }
+    };
+    window.addEventListener("focus", onVisibleOrFocus);
+    document.addEventListener("visibilitychange", onVisibleOrFocus);
+    const interval = setInterval(() => {
+      if (typeof document === "undefined" || document.visibilityState === "visible") {
+        scheduleSilentReload(0);
+      }
+    }, 20_000);
+    return () => {
+      window.removeEventListener("focus", onVisibleOrFocus);
+      document.removeEventListener("visibilitychange", onVisibleOrFocus);
+      clearInterval(interval);
+    };
+  }, [session?.id, scheduleSilentReload]);
 
   const refreshActiveCase = useCallback(async () => {
     if (!activeCase) return;
