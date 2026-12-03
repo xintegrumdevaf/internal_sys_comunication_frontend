@@ -110,9 +110,13 @@ describe("computeAgentCapacityBreakdown & AgentCapacityMeter", () => {
       />,
     );
 
-    expect(screen.getByText("Mi cupo activo")).toBeInTheDocument();
-    expect(screen.getByText(/Facturación/)).toBeInTheDocument();
-    expect(screen.getByText("3 / 10")).toBeInTheDocument();
-    expect(screen.getByText("7 libres")).toBeInTheDocument();
+    expect(screen.getByText("Mi cupo")).toBeInTheDocument();
+    expect(screen.getByText("3/10")).toBeInTheDocument();
+    const progress = screen.getByRole("progressbar");
+    expect(progress).toHaveAttribute("aria-valuenow", "3");
+    expect(progress).toHaveAttribute("aria-valuemax", "10");
+    expect(
+      screen.getByLabelText(/Mi cupo activo · Facturación: 3 de 10 \(7 libres\)/),
+    ).toBeInTheDocument();
   });
 });

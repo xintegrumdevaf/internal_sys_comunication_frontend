@@ -193,3 +193,37 @@ describe("MessageMediaBody - Elemento no disponible en bandeja (WhatsApp Web)", 
     expect(screen.queryByText("[Unsupported message]")).not.toBeInTheDocument();
   });
 });
+
+describe("MessageMediaBody - detección de ubicación", () => {
+  it("renderiza como texto completo cuando el cliente solo menciona la palabra 'ubicación' sin enviar pin ni coordenadas", () => {
+    const fullText = "Xf me envíen la ubicación para ir ha dejar el router hoy en la tarde";
+    render(<MessageMediaBody message={createMockMessage({ body: fullText })} />);
+
+    expect(screen.getByText(fullText)).toBeInTheDocument();
+    expect(screen.queryByText("Ubicación compartida")).not.toBeInTheDocument();
+    expect(screen.queryByText("Toca para abrir en Google Maps")).not.toBeInTheDocument();
+  });
+
+  it("renderiza tarjeta de mapa cuando el mensaje es de tipo location con coordenadas GPS reales", () => {
+    render(
+      <MessageMediaBody
+        message={createMockMessage({
+          type: "location",
+          body: "Ubicación GPS: -0.18065, -78.46784 - https://maps.google.com/?q=-0.18065,-78.46784",
+          filename: "-0.18065,-78.46784",
+          mediaId: "https://maps.google.com/?q=-0.18065,-78.46784",
+        })}
+      />,
+    );
+
+    expect(screen.getByTitle("Vista previa del mapa")).toBeInTheDocument();
+    expect(screen.getByText("-0.18065, -78.46784")).toBeInTheDocument();
+  });
+
+  it("renderiza tarjeta de ubicación cuando Zernio envía únicamente el placeholder exacto '📍 Location'", () => {
+    render(<MessageMediaBody message={createMockMessage({ type: "text", body: "📍 Location" })} />);
+
+    expect(screen.getByText("Ubicación compartida")).toBeInTheDocument();
+    expect(screen.getByText("Toca para abrir en Google Maps")).toBeInTheDocument();
+  });
+});

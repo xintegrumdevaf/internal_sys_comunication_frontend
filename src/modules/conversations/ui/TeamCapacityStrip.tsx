@@ -73,7 +73,7 @@ export function TeamCapacityStrip({
   }
 
   return (
-    <div className="mt-2.5 pt-2.5 border-t border-border/60 flex flex-wrap items-center gap-1.5">
+    <div className="mt-2 pt-2 border-t border-border/60 flex flex-wrap items-center gap-1.5">
       <div className="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground shrink-0 mr-0.5">
         <Users className="size-3.5 text-primary" />
         <span>Equipo:</span>

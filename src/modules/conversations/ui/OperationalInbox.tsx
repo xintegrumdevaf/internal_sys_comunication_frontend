@@ -1453,11 +1453,11 @@ export function OperationalInbox({
 
       {/* Barra de filtros unificada y compacta */}
       <div
-        className={`bg-card border border-border rounded-xl p-2.5 sm:p-3 shrink-0 shadow-xs ${
+        className={`bg-card border border-border rounded-xl p-2 sm:p-2.5 shrink-0 shadow-xs ${
           selectedId ? "hidden lg:block" : "block"
         }`}
       >
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           {/* Categorías de conversación */}
           <InboxStatusTabs
             activeTab={activeTab}
@@ -1471,9 +1471,9 @@ export function OperationalInbox({
           />
 
           {/* Filtros operativos y acciones */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex items-center gap-1 shrink-0">
+              <span className="hidden 2xl:inline text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
                 Área:
               </span>
               <Select
@@ -1483,7 +1483,11 @@ export function OperationalInbox({
                   setDepartmentId(val === "all" ? undefined : val);
                 }}
               >
-                <SelectTrigger className="h-8 text-xs min-w-[140px] max-w-[190px] bg-background">
+                <SelectTrigger
+                  aria-label="Filtrar por área"
+                  title="Filtrar por área"
+                  className="h-8 px-2.5 text-xs min-w-[126px] max-w-[165px] bg-background"
+                >
                   <SelectValue placeholder="Todas las áreas" />
                 </SelectTrigger>
                 <SelectContent>
@@ -1497,12 +1501,16 @@ export function OperationalInbox({
               </Select>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+            <div className="flex items-center gap-1 shrink-0">
+              <span className="hidden 2xl:inline text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
                 Agente:
               </span>
               <Select value={agentFilter} onValueChange={(val) => setAgentFilter(val)}>
-                <SelectTrigger className="h-8 text-xs min-w-[140px] max-w-[190px] bg-background">
+                <SelectTrigger
+                  aria-label="Filtrar por agente"
+                  title="Filtrar por agente"
+                  className="h-8 px-2.5 text-xs min-w-[136px] max-w-[170px] bg-background"
+                >
                   <SelectValue placeholder="Todos los agentes" />
                 </SelectTrigger>
                 <SelectContent>
@@ -1521,7 +1529,7 @@ export function OperationalInbox({
             <button
               type="button"
               onClick={() => setSlaAlertsOnly(!slaAlertsOnly)}
-              className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer shrink-0 ${
+              className={`px-2 py-1 rounded-full text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap ${
                 slaAlertsOnly
                   ? "bg-danger text-white shadow-xs"
                   : breachedSlaCount > 0
@@ -1534,10 +1542,10 @@ export function OperationalInbox({
                   : "Sin alertas de SLA activas"
               }
             >
-              <ShieldAlert className="size-3.5" />
+              <ShieldAlert className="size-3.5 shrink-0" />
               <span>Alertas SLA</span>
               {breachedSlaCount > 0 && (
-                <span className="ml-1 px-1.5 py-0.2 rounded-full bg-white/20 text-[10px] font-mono">
+                <span className="px-1.5 py-0 leading-4 rounded-full bg-white/20 text-[10px] font-mono tabular-nums">
                   {breachedSlaCount}
                 </span>
               )}
@@ -1567,35 +1575,36 @@ export function OperationalInbox({
             selectedId ? "hidden lg:flex" : "flex"
           }`}
         >
-          <div className="p-3 sm:p-3.5 border-b border-border bg-background/60 flex justify-between items-center shrink-0">
-            {loading ? (
-              <div className="flex items-center gap-2">
-                <div className="size-2 rounded-full bg-primary animate-ping" />
-                <span className="text-xs font-bold text-muted-foreground animate-pulse">
-                  Cargando conversaciones…
+          <div className="px-3 py-2.5 border-b border-border bg-background/60 flex flex-wrap justify-between items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2 min-w-0">
+              {loading ? (
+                <div className="flex items-center gap-2">
+                  <div className="size-2 rounded-full bg-primary animate-ping" />
+                  <span className="text-xs font-bold text-muted-foreground animate-pulse">
+                    Cargando conversaciones…
+                  </span>
+                </div>
+              ) : (
+                <h3 className="text-xs font-bold text-muted-foreground whitespace-nowrap">
+                  {`${filteredConversations.length} ${filteredConversations.length === 1 ? "conversación" : "conversaciones"}`}
+                </h3>
+              )}
+              {!connected && (
+                <span className="flex items-center gap-1 text-[10px] font-semibold text-amber-500 animate-pulse shrink-0">
+                  <WifiOff className="size-3" />
+                  <span>Reconectando…</span>
                 </span>
-              </div>
-            ) : (
-              <h3 className="text-xs font-bold text-muted-foreground">
-                {`${filteredConversations.length} conversaciones`}
-              </h3>
-            )}
-            {!connected && (
-              <span className="flex items-center gap-1 text-[10px] font-semibold text-amber-500 animate-pulse">
-                <WifiOff className="size-3" />
-                <span>Reconectando…</span>
-              </span>
-            )}
-          </div>
-          {(() => {
-            const targetAgent =
-              agentFilter !== "all" && agentFilter !== "mine" && agentFilter !== "unassigned"
-                ? directory.find((a) => a.id === agentFilter)
-                : null;
-            const meterAgent = targetAgent ?? session;
-            if (!meterAgent) return null;
-            return (
-              <div className="px-3 py-2 border-b border-border bg-muted/15 shrink-0">
+              )}
+            </div>
+
+            {(() => {
+              const targetAgent =
+                agentFilter !== "all" && agentFilter !== "mine" && agentFilter !== "unassigned"
+                  ? directory.find((a) => a.id === agentFilter)
+                  : null;
+              const meterAgent = targetAgent ?? session;
+              if (!meterAgent) return null;
+              return (
                 <AgentCapacityMeter
                   agentId={meterAgent.id}
                   agentLabel={targetAgent ? targetAgent.name : undefined}
@@ -1605,9 +1614,9 @@ export function OperationalInbox({
                   inboxConversations={conversations}
                   isFilteredOrNonOpenTab={backendStatus !== "open" || Boolean(inboxDepartmentId)}
                 />
-              </div>
-            );
-          })()}
+              );
+            })()}
+          </div>
           {/* Buscador integrado estilo WhatsApp Web */}
           <div className="p-2 sm:px-3 sm:py-2 border-b border-border bg-background/50 shrink-0">
             <div className="relative">
@@ -2077,12 +2086,15 @@ export function OperationalInbox({
                     : undefined
                 }
                 onDeriveConversation={
-                  !activeCase &&
                   selected &&
-                  (selected.status === "open" || selected.status === "pending")
+                  (!activeCase ||
+                    activeCase.status === "COMPLETED" ||
+                    activeCase.status === "EXPIRED" ||
+                    activeCase.status === "CANCELLED")
                     ? handleDeriveConversation
                     : undefined
                 }
+                conversationStatus={selected?.status}
                 onComplete={(closeReason, note) => handleComplete(closeReason, note)}
                 onSchedule={(at, reason) => void handleSchedule(at, reason)}
                 onCancel={(reason) => void cancel(reason)}
@@ -2163,12 +2175,15 @@ export function OperationalInbox({
                   : undefined
               }
               onDeriveConversation={
-                !activeCase &&
                 selected &&
-                (selected.status === "open" || selected.status === "pending")
+                (!activeCase ||
+                  activeCase.status === "COMPLETED" ||
+                  activeCase.status === "EXPIRED" ||
+                  activeCase.status === "CANCELLED")
                   ? handleDeriveConversation
                   : undefined
               }
+              conversationStatus={selected?.status}
               onComplete={(closeReason, note) => handleComplete(closeReason, note)}
               onSchedule={(at, reason) => void handleSchedule(at, reason)}
               onCancel={(reason) => void cancel(reason)}

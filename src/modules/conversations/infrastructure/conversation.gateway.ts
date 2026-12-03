@@ -173,7 +173,7 @@ export function deriveConversation(
   conversationId: string,
   toDepartmentId: string,
   reason: string,
-): Promise<{ caseId: string; departmentId: string; departmentName: string }> {
+): Promise<{ caseId: string; departmentId: string; departmentName: string; reopened?: boolean }> {
   return apiPost(`/api/conversations/${conversationId}/derive`, { toDepartmentId, reason });
 }
 

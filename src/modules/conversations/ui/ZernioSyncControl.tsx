@@ -271,12 +271,12 @@ export function ZernioSyncControl({ onSyncComplete }: ZernioSyncControlProps = {
         <button
           type="button"
           onClick={openStartModal}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-border bg-card hover:bg-foreground/5 text-foreground text-[11px] font-semibold transition-colors shadow-xs cursor-pointer shrink-0"
+          className="inline-flex items-center gap-1 px-2 py-1 rounded-full border border-border bg-card hover:bg-foreground/5 text-foreground text-[11px] font-semibold transition-colors shadow-xs cursor-pointer shrink-0 whitespace-nowrap"
           title="Importar mensajes y conversaciones históricas desde Zernio (WhatsApp)"
         >
           <History className="size-3.5 text-primary shrink-0" />
-          <span className="hidden sm:inline">Sincronizar WhatsApp</span>
-          <span className="sm:hidden">Sinc. WhatsApp</span>
+          <span className="hidden min-[1680px]:inline">Sincronizar WhatsApp</span>
+          <span className="min-[1680px]:hidden">Sincronizar</span>
         </button>
       )}
 
