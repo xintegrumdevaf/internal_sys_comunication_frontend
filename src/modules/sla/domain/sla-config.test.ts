@@ -188,4 +188,91 @@ describe("calculateConversationSla", () => {
     expect(result.isPaused).toBe(true);
     expect(result.status).toBe("paused");
   });
+
+  it("no marca alerta si hubo respuesta de agente o campaña posterior al último mensaje del cliente aunque el último evento sea system (transferencia)", () => {
+    const tCustomer = new Date(Date.now() - 16 * 60 * 60 * 1000).toISOString();
+    const tAgent = new Date(Date.now() - 14 * 60 * 60 * 1000).toISOString();
+    const tTransferSystem = new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString();
+
+    const transferredAfterReply: ConversationDto = {
+      ...baseConversation,
+      lastActivityAt: tTransferSystem,
+      lastCustomerMessageAt: tCustomer,
+      lastAgentMessageAt: tAgent,
+      activeCase: {
+        id: "case-transferred",
+        status: "HUMAN_ACTIVE",
+        departmentId: "dept-fact",
+        assignedAgentId: "agent-gabriela",
+        automationEnabled: false,
+      },
+      lastMessagePreview: {
+        body: "Caso transferido al área Facturación (Gabriela Mungia)",
+        author: "system",
+        direction: "outbound",
+        createdAt: tTransferSystem,
+      },
+    };
+
+    const result = calculateConversationSla(transferredAfterReply, DEFAULT_SLA_CONFIG);
+    expect(result.isWaitingForResponse).toBe(false);
+    expect(result.isBreached).toBe(false);
+    expect(result.status).toBe("ok");
+  });
+
+  it("marca alerta desde el mensaje del cliente si el cliente escribió después de la última respuesta de agente y luego hubo un evento system", () => {
+    const tAgentOld = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+    const tCustomerNew = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+    const tSystemAfter = new Date(Date.now() - 2 * 60 * 1000).toISOString();
+
+    const customerRepliedAfterAgent: ConversationDto = {
+      ...baseConversation,
+      lastActivityAt: tSystemAfter,
+      lastCustomerMessageAt: tCustomerNew,
+      lastAgentMessageAt: tAgentOld,
+      activeCase: {
+        id: "case-reopened",
+        status: "HUMAN_ACTIVE",
+        departmentId: "dept-fact",
+        assignedAgentId: "agent-gabriela",
+        automationEnabled: false,
+      },
+      lastMessagePreview: {
+        body: "Caso transferido",
+        author: "system",
+        direction: "outbound",
+        createdAt: tSystemAfter,
+      },
+    };
+
+    const result = calculateConversationSla(customerRepliedAfterAgent, DEFAULT_SLA_CONFIG);
+    expect(result.isWaitingForResponse).toBe(true);
+    expect(result.isBreached).toBe(true);
+    expect(result.minutesWaiting).toBeGreaterThanOrEqual(10);
+  });
+
+  it("no marca alerta si solo existe mensaje saliente de campaña sin mensaje entrante del cliente", () => {
+    const campaignOnly: ConversationDto = {
+      ...baseConversation,
+      lastCustomerMessageAt: null,
+      lastAgentMessageAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+      activeCase: {
+        id: "case-campaign",
+        status: "HUMAN_ACTIVE",
+        departmentId: "dept-fact",
+        assignedAgentId: "agent-gabriela",
+        automationEnabled: false,
+      },
+      lastMessagePreview: {
+        body: "Caso transferido",
+        author: "system",
+        direction: "outbound",
+        createdAt: new Date(Date.now() - 30 * 60 * 1000).toISOString(),
+      },
+    };
+
+    const result = calculateConversationSla(campaignOnly, DEFAULT_SLA_CONFIG);
+    expect(result.isWaitingForResponse).toBe(false);
+    expect(result.isBreached).toBe(false);
+  });
 });

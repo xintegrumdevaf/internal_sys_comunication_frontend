@@ -62,6 +62,10 @@ export type ConversationDto = {
   } | null;
   /** Calculado al leer (JOIN al último message) — nunca se persiste aparte. */
   lastMessagePreview: MessagePreviewDto;
+  /** Timestamp del último mensaje entrante del cliente (para cálculo preciso de SLA). */
+  lastCustomerMessageAt?: string | null;
+  /** Timestamp del último mensaje saliente de un asesor o campaña (para cálculo preciso de SLA). */
+  lastAgentMessageAt?: string | null;
   /**
    * Nombre de perfil/agenda de WhatsApp — real, viene del webhook de Meta
    * (`contacts[].profile.name`), nunca inventado. `null` hasta que llega el
