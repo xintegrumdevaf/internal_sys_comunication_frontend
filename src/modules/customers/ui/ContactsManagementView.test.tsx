@@ -153,4 +153,36 @@ describe("ContactsManagementView", () => {
       expect(deleteSpy).toHaveBeenCalledWith("cust-to-delete");
     });
   });
+
+  it("dispara búsqueda automática con debounce sin requerir Enter y permite limpiar", async () => {
+    vi.spyOn(tagsGateway, "list").mockResolvedValue([]);
+    const listSpy = vi.spyOn(customerGateway, "list").mockResolvedValue({
+      data: [],
+      pagination: { total: 0, page: 1, limit: 15, totalPages: 1 },
+    });
+
+    render(<ContactsManagementView />);
+    await waitFor(() => expect(listSpy).toHaveBeenCalledTimes(1));
+
+    const input = screen.getByPlaceholderText(/Buscar por nombre, teléfono/i);
+    fireEvent.change(input, { target: { value: "CUEVA" } });
+
+    await waitFor(
+      () => {
+        expect(listSpy).toHaveBeenLastCalledWith(
+          expect.objectContaining({ search: "CUEVA", page: 1 }),
+        );
+      },
+      { timeout: 1500 },
+    );
+
+    const clearBtn = screen.getByRole("button", { name: "Limpiar búsqueda" });
+    fireEvent.click(clearBtn);
+
+    await waitFor(() => {
+      expect(listSpy).toHaveBeenLastCalledWith(
+        expect.objectContaining({ search: undefined, page: 1 }),
+      );
+    });
+  });
 });

@@ -1,18 +1,16 @@
 import type { ContractDto } from "@/modules/customers/domain/customer";
 import { cn } from "@/lib/utils";
 import { resolveTagHex, type TagItem } from "@/modules/tags/domain/tag";
-import { useState, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Activity,
   Layers,
   RefreshCw,
   AlertTriangle,
   Bot,
-  Calendar,
   CheckCircle2,
   Clock,
   FileText,
-  HelpCircle,
   Lock,
   Phone,
   Power,
@@ -25,12 +23,10 @@ import {
   Wrench,
   XCircle,
 } from "lucide-react";
-import type {
-  CaseDto,
-  PendingContractItem,
-  SupportInternetDiagnosticTechnical,
-} from "@/modules/cases/domain/case";
 import {
+  type CaseDto,
+  type PendingContractItem,
+  type SupportInternetDiagnosticTechnical,
   CANCELLABLE_STATUSES,
   caseStatusLabel,
   clientNameFromCase,
@@ -43,16 +39,22 @@ import {
   paymentStatusLabel,
   workflowLabel,
 } from "@/modules/cases/domain/case";
+import { describeHumanHandling } from "@/modules/cases/domain/escalation-reason";
 import { advanceCase, type CloseReason } from "@/modules/cases/infrastructure/case.gateway";
 import type { DepartmentDto } from "@/modules/identity/domain/department";
+import { useSession } from "@/modules/identity/application/use-session";
 import { CompleteCaseModal } from "@/modules/cases/ui/CompleteCaseModal";
 import { ScheduleCaseModal } from "@/modules/cases/ui/ScheduleCaseModal";
+import { filterVisibleContracts } from "@/modules/customers/domain/customer";
 
 export type CasePanelAgentOption = {
   id: string;
   name: string;
   primaryDepartmentId?: string | null;
+  departmentIds?: string[];
+  activeDepartmentIds?: string[];
   active?: boolean;
+  autoAssignEnabled?: boolean;
 };
 
 function DataRow({ label, value }: { label: string; value: string | number | undefined | null }) {
@@ -104,6 +106,7 @@ function CaseContextBody({
   const contract = (activeContract ??
     data.contract ??
     rawContext?.contract ??
+    customerContracts?.find((c) => c.status === "active" || c.status === "activo") ??
     customerContracts?.[0]) as
     | {
         contractNumber?: string;
@@ -259,54 +262,90 @@ function CaseContextBody({
   return (
     <div className="space-y-1.5 text-[11px] font-mono">
       {/* Selector interactivo de Contratos */}
-      {customerContracts && customerContracts.length > 1 && (
-        <div className="p-2 mb-2 rounded-lg bg-muted/40 border border-border/60 space-y-1.5 font-sans">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] uppercase font-bold text-muted-foreground flex items-center gap-1.5">
-              <Layers className="size-3 text-primary" /> Contratos del cliente (
-              {customerContracts.length})
-            </span>
-            <span className="text-[9px] text-muted-foreground">Clic para alternar</span>
+      {(() => {
+        const displayContracts = filterVisibleContracts(customerContracts);
+        if (displayContracts.length <= 1) return null;
+        return (
+          <div className="p-2 mb-2 rounded-lg bg-muted/40 border border-border/60 space-y-1.5 font-sans">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] uppercase font-bold text-muted-foreground flex items-center gap-1.5">
+                <Layers className="size-3 text-primary" /> Contratos del cliente (
+                {displayContracts.length})
+              </span>
+              <span className="text-[9px] text-muted-foreground">Clic para alternar</span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {displayContracts.map((c) => {
+                const isSelected =
+                  activeContract &&
+                  (activeContract.id === c.id ||
+                    activeContract.contractNumber === c.contractNumber);
+                const label = c.contractNumber ? "#" + c.contractNumber : c.sector || "Contrato";
+                const sectorBadge = c.sector ? c.sector.toUpperCase() : null;
+                const normalizedStatus = c.status?.toLowerCase().trim() || "";
+                const isInactive = [
+                  "anulado",
+                  "retirado",
+                  "rechazado",
+                  "inactivo",
+                  "cancelado",
+                  "baja",
+                ].includes(normalizedStatus);
+                const isStrictlyActive =
+                  normalizedStatus === "activo" || normalizedStatus === "active";
+                return (
+                  <button
+                    key={c.id || c.contractNumber}
+                    type="button"
+                    onClick={() => onSelectContract?.(c.id || c.contractNumber)}
+                    className={cn(
+                      "px-2.5 py-1 rounded-md text-xs font-semibold border transition cursor-pointer flex items-center gap-1.5 shadow-2xs active:scale-95",
+                      isSelected
+                        ? "bg-primary text-primary-foreground border-primary ring-1 ring-primary/30"
+                        : isInactive
+                          ? "bg-destructive/10 text-destructive/80 border-destructive/25 hover:bg-destructive/20"
+                          : "bg-background/80 text-foreground border-border hover:bg-muted",
+                    )}
+                  >
+                    <span>{label}</span>
+                    {c.status && (
+                      <span
+                        className={cn(
+                          "px-1 py-0.2 rounded text-[8px] font-mono uppercase font-bold",
+                          isSelected
+                            ? "bg-primary-foreground/20 text-primary-foreground"
+                            : isInactive
+                              ? "bg-destructive/20 text-destructive"
+                              : isStrictlyActive
+                                ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                                : "bg-muted text-muted-foreground",
+                        )}
+                      >
+                        {c.status}
+                      </span>
+                    )}
+                    {sectorBadge && (
+                      <span
+                        className={cn(
+                          "px-1 py-0.2 rounded text-[9px] font-mono uppercase",
+                          isSelected
+                            ? "bg-primary-foreground/20 text-primary-foreground"
+                            : "bg-muted text-muted-foreground",
+                        )}
+                      >
+                        {sectorBadge}
+                      </span>
+                    )}
+                    {isSelected && (
+                      <span className="size-1.5 rounded-full bg-emerald-400 shrink-0" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-          <div className="flex flex-wrap gap-1.5">
-            {customerContracts.map((c) => {
-              const isSelected =
-                activeContract &&
-                (activeContract.id === c.id || activeContract.contractNumber === c.contractNumber);
-              const label = c.contractNumber ? "#" + c.contractNumber : c.sector || "Contrato";
-              const sectorBadge = c.sector ? c.sector.toUpperCase() : null;
-              return (
-                <button
-                  key={c.id || c.contractNumber}
-                  type="button"
-                  onClick={() => onSelectContract?.(c.id || c.contractNumber)}
-                  className={cn(
-                    "px-2.5 py-1 rounded-md text-xs font-semibold border transition cursor-pointer flex items-center gap-1.5 shadow-2xs active:scale-95",
-                    isSelected
-                      ? "bg-primary text-primary-foreground border-primary ring-1 ring-primary/30"
-                      : "bg-background/80 text-foreground border-border hover:bg-muted",
-                  )}
-                >
-                  <span>{label}</span>
-                  {sectorBadge && (
-                    <span
-                      className={cn(
-                        "px-1 py-0.2 rounded text-[9px] font-mono uppercase",
-                        isSelected
-                          ? "bg-primary-foreground/20 text-primary-foreground"
-                          : "bg-muted text-muted-foreground",
-                      )}
-                    >
-                      {sectorBadge}
-                    </span>
-                  )}
-                  {isSelected && <span className="size-1.5 rounded-full bg-emerald-400 shrink-0" />}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Contrato activo seleccionado */}
       {contract?.contractNumber && (
@@ -492,6 +531,7 @@ function CaseContextBody({
 
 export function CasePanel({
   caseDto,
+  loadingThread = false,
   customerName,
   customerPhone,
   customerTags,
@@ -504,6 +544,7 @@ export function CasePanel({
   departments,
   agents,
   assignedAgentName,
+  automationDisabledReason,
   onOpenSummary,
   onComplete,
   onSchedule,
@@ -515,8 +556,15 @@ export function CasePanel({
   onSyncData,
   onSyncBalance,
   onDiagnose,
+  onCloseConversation,
+  onDeriveConversation,
+  conversationStatus,
+  currentUserDepartmentId,
+  currentDepartmentIds,
 }: {
   caseDto: CaseDto | null;
+  /** True mientras se cargan el hilo y los casos de la conversación seleccionada. */
+  loadingThread?: boolean;
   /** Nombre a mostrar del cliente (perfil de WhatsApp o teléfono formateado). */
   customerName?: string;
   customerPhone?: string;
@@ -529,6 +577,8 @@ export function CasePanel({
   departments: DepartmentDto[];
   /** Nombre del agente asignado ya resuelto — nunca se muestra el UUID crudo. */
   assignedAgentName?: string | null;
+  /** Motivo específico por el que la automatización está desactivada/escalada. */
+  automationDisabledReason?: string | null;
   onOpenSummary: () => void;
   onComplete: (closeReason?: CloseReason, note?: string) => void | Promise<unknown>;
   onSchedule?: (
@@ -545,9 +595,21 @@ export function CasePanel({
   onSyncData?: () => void | Promise<unknown>;
   onSyncBalance?: () => void | Promise<unknown>;
   onDiagnose?: (contractId?: string) => void | Promise<unknown>;
+  onCloseConversation?: () => void | Promise<unknown>;
+  /** Abre o reabre un caso en un área (derivar conversación abierta o reabrir resuelta/cerrada). */
+  onDeriveConversation?: (departmentId: string, reason: string) => void | Promise<unknown>;
+  /** Estado actual de la conversación ("open" | "pending" | "resolved" | "closed"). */
+  conversationStatus?: string;
   customerContracts?: ContractDto[];
+  currentUserDepartmentId?: string;
+  currentDepartmentIds?: string[];
 }) {
   const [transferOpen, setTransferOpen] = useState(false);
+  const [deriveOpen, setDeriveOpen] = useState(false);
+  const [deriveDept, setDeriveDept] = useState("");
+  const [deriveReason, setDeriveReason] = useState(
+    "Comprobante o solicitud real que el asistente no identificó",
+  );
   const [transferDept, setTransferDept] = useState("");
   const [transferAgentId, setTransferAgentId] = useState("");
   const [transferReason, setTransferReason] = useState("Requiere atención del área destino");
@@ -559,6 +621,30 @@ export function CasePanel({
   const [syncingData, setSyncingData] = useState(false);
   const [diagnosing, setDiagnosing] = useState(false);
   const [selectedContractId, setSelectedContractId] = useState<string | null>(null);
+
+  const session = useSession();
+  const myDepartmentIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (currentUserDepartmentId) ids.add(currentUserDepartmentId);
+    if (Array.isArray(currentDepartmentIds)) {
+      currentDepartmentIds.forEach((id) => ids.add(id));
+    }
+    if (session?.primaryDepartmentId) ids.add(session.primaryDepartmentId);
+    if (Array.isArray(session?.departmentIds)) {
+      session.departmentIds.forEach((id) => ids.add(id));
+    }
+    return ids;
+  }, [
+    currentUserDepartmentId,
+    currentDepartmentIds,
+    session?.primaryDepartmentId,
+    session?.departmentIds,
+  ]);
+
+  useEffect(() => {
+    setSelectedContractId(null);
+    setDiagnosticAnswer("");
+  }, [caseDto?.id]);
 
   const contextData = (caseDto?.context?.data ?? {}) as Record<string, unknown>;
   const rawContext = caseDto?.context as unknown as Record<string, unknown> | undefined;
@@ -575,9 +661,51 @@ export function CasePanel({
       }
     | undefined;
 
+  const rawCandidateContracts = (contextData.availableContracts ??
+    contextData.pendingContracts ??
+    rawContext?.availableContracts ??
+    rawContext?.pendingContracts) as
+    | Array<{
+        id: string;
+        contractCode?: string;
+        contractNumber?: string;
+        name?: string;
+        address?: string;
+        label?: string;
+        sector?: string;
+        oltName?: string;
+        pon?: string | number;
+        serial?: string;
+        ip?: string;
+      }>
+    | undefined;
+
+  const visibleCustomerContracts = useMemo(
+    () => filterVisibleContracts(customerContracts),
+    [customerContracts],
+  );
+
+  const effectiveContracts = useMemo<ContractDto[]>(() => {
+    if (visibleCustomerContracts.length > 1) {
+      return visibleCustomerContracts;
+    }
+    if (rawCandidateContracts && rawCandidateContracts.length > 0) {
+      return rawCandidateContracts.map((c) => ({
+        id: c.id,
+        contractNumber: c.contractNumber || c.contractCode || c.id,
+        sector: c.sector ?? null,
+        oltName: c.oltName ?? null,
+        pon: c.pon !== undefined ? String(c.pon) : null,
+        serial: c.serial ?? null,
+        address: c.address ?? c.label ?? null,
+      })) as unknown as ContractDto[];
+    }
+    return visibleCustomerContracts;
+  }, [visibleCustomerContracts, rawCandidateContracts]);
+
   const activeContract = useMemo(() => {
-    if (selectedContractId && customerContracts) {
-      const found = customerContracts.find(
+    if (selectedContractId && effectiveContracts.length > 0) {
+      const found = effectiveContracts.find(
         (c: ContractDto) => c.id === selectedContractId || c.contractNumber === selectedContractId,
       );
       if (found) return found;
@@ -588,11 +716,11 @@ export function CasePanel({
     ) {
       return contextContract;
     }
-    if (customerContracts && customerContracts.length > 0) {
-      return customerContracts[0];
+    if (effectiveContracts.length > 0) {
+      return effectiveContracts[0];
     }
     return contextContract;
-  }, [selectedContractId, customerContracts, contextContract]);
+  }, [selectedContractId, effectiveContracts, contextContract]);
 
   const contract = activeContract ?? contextContract;
 
@@ -626,7 +754,6 @@ export function CasePanel({
     contract?.sector ||
     (customerContractsCount !== undefined && customerContractsCount > 0),
   );
-  const isSupportCase = caseDto?.workflowType === "SUPPORT_INTERNET";
   const pendingContracts = (contextData.pendingContracts ?? rawContext?.pendingContracts) as
     PendingContractItem[] | undefined;
 
@@ -704,9 +831,18 @@ export function CasePanel({
         {validatedName && validatedName !== customerName && (
           <DataRow label="Nombre validado (cédula)" value={validatedName} />
         )}
-        {customerContractsCount !== undefined && customerContractsCount > 0 && (
-          <DataRow label="Contratos ISP" value={`${customerContractsCount} contrato(s)`} />
-        )}
+        {(() => {
+          const count = customerContracts
+            ? visibleCustomerContracts.length
+            : customerContractsCount;
+          if (count === undefined || count <= 0) return null;
+          return (
+            <DataRow
+              label="Contratos ISP"
+              value={count === 1 ? "1 contrato" : `${count} contratos`}
+            />
+          );
+        })()}
       </div>
       {customerTags && customerTags.length > 0 && (
         <div className="pt-1 flex flex-wrap gap-1">
@@ -733,16 +869,98 @@ export function CasePanel({
   );
 
   if (!caseDto) {
+    if (loadingThread) {
+      return (
+        <div className="space-y-4">
+          {customerCard}
+          <div className="bg-card border border-border rounded-xl p-5 text-center">
+            <RefreshCw className="size-6 animate-spin text-primary/70 mx-auto mb-2" />
+            <p className="text-xs font-semibold">Cargando acciones del caso...</p>
+            <p className="text-[11px] text-muted-foreground mt-1">
+              Obteniendo el caso y las opciones disponibles para esta conversación.
+            </p>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="space-y-4">
         {customerCard}
         <div className="bg-card border border-border rounded-xl p-5 text-center">
           <UserCircle2 className="size-8 text-muted-foreground/50 mx-auto mb-2" />
-          <p className="text-xs font-semibold">Aún no hay un caso para esta conversación</p>
+          <p className="text-xs font-semibold">Esta conversación no tiene un caso</p>
           <p className="text-[11px] text-muted-foreground mt-1">
-            Este panel se abre solo en cuanto el asistente identifica en qué necesita ayuda el
-            cliente — no hace falta hacer nada.
+            Puedes cerrarla, o derivarla a un área si es un caso real que el asistente no
+            identificó.
           </p>
+          <div className="mt-3 flex flex-col gap-2">
+            {onDeriveConversation && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setDeriveOpen((open) => !open)}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-primary text-primary-foreground text-[11px] font-bold uppercase tracking-wide hover:brightness-95 transition disabled:opacity-40"
+              >
+                <Send className="size-3.5" />{" "}
+                {conversationStatus === "resolved" || conversationStatus === "closed"
+                  ? "Reabrir y derivar a un área"
+                  : "Derivar a un área"}
+              </button>
+            )}
+            {onCloseConversation && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void onCloseConversation()}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-border text-[11px] font-bold uppercase tracking-wide hover:bg-foreground/5 transition disabled:opacity-40"
+              >
+                Cerrar conversación
+              </button>
+            )}
+          </div>
+          {deriveOpen && onDeriveConversation && (
+            <div className="mt-3 space-y-2 text-left p-2.5 bg-muted/40 border border-border/80 rounded-xl">
+              <div>
+                <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block mb-1">
+                  Área
+                </label>
+                <select
+                  value={deriveDept}
+                  onChange={(e) => setDeriveDept(e.target.value)}
+                  className="w-full text-xs px-2.5 py-2 border border-border rounded-lg bg-background"
+                >
+                  <option value="">Elige el área</option>
+                  {departments.map((department) => (
+                    <option key={department.id} value={department.id}>
+                      {department.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block mb-1">
+                  Motivo
+                </label>
+                <input
+                  value={deriveReason}
+                  onChange={(e) => setDeriveReason(e.target.value)}
+                  className="w-full text-xs px-2.5 py-2 border border-border rounded-lg bg-background"
+                />
+              </div>
+              <button
+                type="button"
+                disabled={busy || !deriveDept}
+                onClick={() => {
+                  void onDeriveConversation(deriveDept, deriveReason);
+                  setDeriveOpen(false);
+                }}
+                className="w-full py-2 rounded-lg bg-primary text-primary-foreground text-[10px] font-bold uppercase tracking-wide disabled:opacity-40 hover:brightness-105 transition"
+              >
+                Confirmar derivación
+              </button>
+            </div>
+          )}
         </div>
       </div>
     );
@@ -750,12 +968,28 @@ export function CasePanel({
 
   const tag = workflowLabel(caseDto.workflowType);
 
-  const isAiAttending = (caseDto.automation?.enabled ?? true) && caseDto.status !== "HUMAN_ACTIVE";
+  const isTerminalCase =
+    caseDto.status === "COMPLETED" ||
+    caseDto.status === "EXPIRED" ||
+    caseDto.status === "CANCELLED";
+  const hasHumanOwner = Boolean(caseDto.assignedAgentId);
+  const isAiAttending =
+    !isTerminalCase &&
+    !hasHumanOwner &&
+    caseDto.automation?.enabled !== false &&
+    caseDto.status !== "HUMAN_ACTIVE";
+  const effectiveDisabledReason = automationDisabledReason ?? caseDto.automation?.disabledReason;
+  const humanHandling = !isAiAttending
+    ? describeHumanHandling({
+        status: caseDto.status,
+        assignedAgentName,
+        disabledReason: effectiveDisabledReason,
+      })
+    : null;
   const handlerLabel = isAiAttending
-    ? assignedAgentName
-      ? `Asistente IA (Asignado a ${assignedAgentName})`
-      : "Asistente IA"
-    : (assignedAgentName ?? "Sin asignar todavía");
+    ? "Asistente IA"
+    : (assignedAgentName ??
+      (humanHandling?.isWaitingQueue ? "En cola esperando agente libre" : "Sin asignar todavía"));
 
   return (
     <div className="space-y-4">
@@ -887,6 +1121,35 @@ export function CasePanel({
             </div>
           </div>
         )}
+        {!isAiAttending && !isTerminalCase && humanHandling && (
+          <div
+            className={cn(
+              "p-2.5 rounded-lg border text-xs flex items-start gap-2",
+              humanHandling.tone === "danger"
+                ? "bg-red-500/10 border-red-500/25 text-red-900 dark:text-red-200"
+                : humanHandling.tone === "warning"
+                  ? "bg-amber-500/10 border-amber-500/25 text-amber-900 dark:text-amber-200"
+                  : "bg-blue-500/10 border-blue-500/25 text-blue-900 dark:text-blue-200",
+            )}
+          >
+            {humanHandling.tone === "danger" || humanHandling.tone === "warning" ? (
+              <AlertTriangle
+                className={cn(
+                  "size-4 shrink-0 mt-0.5",
+                  humanHandling.tone === "danger" ? "text-red-500" : "text-amber-500",
+                )}
+              />
+            ) : (
+              <UserRound className="size-4 text-blue-500 shrink-0 mt-0.5" />
+            )}
+            <div className="min-w-0">
+              <p className="font-extrabold text-[10px] uppercase tracking-wider">
+                {humanHandling.reasonLabel}
+              </p>
+              <p className="text-[10px] opacity-90 leading-snug mt-0.5">{humanHandling.detail}</p>
+            </div>
+          </div>
+        )}
         {(() => {
           const scheduling = extractSchedulingMetadata(caseDto);
           if (!scheduling && caseDto.status !== "WAITING_USER") return null;
@@ -927,8 +1190,61 @@ export function CasePanel({
                 : "—"
             }
           />
-          <DataRow label="Atendido por" value={handlerLabel} />
+          {isTerminalCase ? (
+            <>
+              <DataRow
+                label="Cerrado por"
+                value={
+                  (caseDto.context as Record<string, unknown>)?.closedByAgentName
+                    ? String((caseDto.context as Record<string, unknown>).closedByAgentName)
+                    : (assignedAgentName ?? "Sin agente registrado")
+                }
+              />
+              <DataRow
+                label="Motivo de cierre"
+                value={
+                  (caseDto.context as Record<string, unknown>)?.closeReason === "CLIENT_NO_RESPONSE"
+                    ? "Cliente no respondió"
+                    : "Resuelto"
+                }
+              />
+              <DataRow
+                label="Fecha de cierre"
+                value={(() => {
+                  const closedAt =
+                    (caseDto.context as Record<string, unknown>)?.closedAt ||
+                    caseDto.lastActivityAt ||
+                    caseDto.createdAt;
+                  try {
+                    return new Date(String(closedAt)).toLocaleString("es-EC", {
+                      dateStyle: "short",
+                      timeStyle: "short",
+                    });
+                  } catch {
+                    return "—";
+                  }
+                })()}
+              />
+            </>
+          ) : (
+            <DataRow label="Atendido por" value={handlerLabel} />
+          )}
         </div>
+
+        {isTerminalCase && (
+          <div className="pt-2 space-y-1">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
+              Nota de Cierre / Resolución
+            </span>
+            <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-foreground text-xs leading-relaxed font-sans break-words whitespace-pre-wrap">
+              {(caseDto.context as Record<string, unknown>)?.resolutionNote ? (
+                String((caseDto.context as Record<string, unknown>).resolutionNote)
+              ) : (
+                <span className="text-muted-foreground italic">Sin nota registrada</span>
+              )}
+            </div>
+          </div>
+        )}
 
         <div className="flex items-center justify-between">
           <SectionLabel icon={Wrench}>Datos técnicos</SectionLabel>
@@ -948,7 +1264,7 @@ export function CasePanel({
         <CaseContextBody
           caseDto={caseDto}
           activeContract={activeContract}
-          customerContracts={customerContracts}
+          customerContracts={effectiveContracts}
           onSelectContract={setSelectedContractId}
         />
 
@@ -1010,7 +1326,7 @@ export function CasePanel({
         </div>
       )}
 
-      {canWrite && (
+      {canWrite && !isTerminalCase && (
         <div className="bg-card border border-border rounded-xl p-4 space-y-2">
           <h3 className="text-xs font-extrabold uppercase tracking-widest mb-1">Acciones</h3>
 
@@ -1107,21 +1423,55 @@ export function CasePanel({
                     <option value="">Auto-asignar automáticamente (menor carga)</option>
                     {agents
                       .filter((a) => {
-                        if (a.active === false) return false;
+                        // 1. Pertenencia al departamento seleccionado (soporta multidepartamento)
                         const deptToCheck = transferDept || caseDto.departmentId;
-                        if (
-                          deptToCheck &&
-                          a.primaryDepartmentId &&
-                          a.primaryDepartmentId !== deptToCheck
-                        )
-                          return false;
-                        return a.id !== caseDto.assignedAgentId;
+                        if (deptToCheck) {
+                          const allDeptIds = new Set<string>();
+                          if (a.primaryDepartmentId) allDeptIds.add(a.primaryDepartmentId);
+                          if (Array.isArray(a.departmentIds)) {
+                            a.departmentIds.forEach((d) => allDeptIds.add(d));
+                          }
+
+                          // Si no pertenece al departamento, se descarta
+                          if (!allDeptIds.has(deptToCheck)) return false;
+                        }
+
+                        // 2. No transferirse al mismo agente que ya tiene el caso
+                        if (a.id === caseDto.assignedAgentId) return false;
+
+                        // 3. Regla de visualización según pertenencia al departamento:
+                        // - En el departamento al que pertenezco (ej. Facturación si soy de Facturación):
+                        //   Se ven todos los usuarios del departamento, estén activos o no.
+                        // - En otro departamento que no es al que pertenezco:
+                        //   Solo se ven los usuarios que están activos y disponibles (con asignación automática habilitada).
+                        const isMyDepartment = Boolean(
+                          deptToCheck && myDepartmentIds.has(deptToCheck),
+                        );
+
+                        if (!isMyDepartment) {
+                          if (a.active === false) return false;
+                          if (!a.autoAssignEnabled) return false;
+                          if (
+                            deptToCheck &&
+                            Array.isArray(a.activeDepartmentIds) &&
+                            a.activeDepartmentIds.length > 0 &&
+                            !a.activeDepartmentIds.includes(deptToCheck)
+                          ) {
+                            return false;
+                          }
+                        }
+
+                        return true;
                       })
-                      .map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.name}
-                        </option>
-                      ))}
+                      .map((a) => {
+                        const isInactive = a.active === false;
+                        return (
+                          <option key={a.id} value={a.id}>
+                            {a.name}
+                            {isInactive ? " (Inactivo)" : ""}
+                          </option>
+                        );
+                      })}
                   </select>
                 </div>
               )}
@@ -1180,11 +1530,118 @@ export function CasePanel({
             <ScheduleCaseModal
               open={scheduleModalOpen}
               onOpenChange={setScheduleModalOpen}
+              currentScheduleTag={extractSchedulingMetadata(caseDto)?.scheduleTag}
               onConfirm={async (at, tag, reason) => {
                 await onSchedule(at, tag, reason);
               }}
               busy={busy}
             />
+          )}
+        </div>
+      )}
+
+      {isTerminalCase && (
+        <div className="bg-card border border-border rounded-xl p-4 space-y-3 animate-fade-in">
+          <h3 className="text-xs font-extrabold uppercase tracking-widest text-muted-foreground flex items-center gap-1.5">
+            <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />
+            Estado del Caso
+          </h3>
+          <div className="p-3.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-900 dark:text-emerald-200 text-xs space-y-2.5">
+            <div className="flex items-center justify-between border-b border-emerald-500/20 pb-2">
+              <p className="font-bold">Caso finalizado ({caseStatusLabel(caseDto.status)})</p>
+              <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-emerald-600 text-white shadow-2xs">
+                {(caseDto.context as Record<string, unknown>)?.closeReason === "CLIENT_NO_RESPONSE"
+                  ? "Cliente no respondió"
+                  : "Resuelto"}
+              </span>
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              {caseDto.status === "COMPLETED"
+                ? `Este caso fue completado y cerrado exitosamente${
+                    (caseDto.context as Record<string, unknown>)?.closedByAgentName
+                      ? ` por ${(caseDto.context as Record<string, unknown>).closedByAgentName}`
+                      : assignedAgentName
+                        ? ` por ${assignedAgentName}`
+                        : ""
+                  }.`
+                : "Este caso se encuentra finalizado en modo solo lectura."}
+            </p>
+            {Boolean((caseDto.context as Record<string, unknown>)?.resolutionNote) && (
+              <div className="pt-2 border-t border-emerald-500/20 space-y-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300 flex items-center gap-1">
+                  <FileText className="size-3 text-emerald-600 dark:text-emerald-400" />
+                  Nota de resolución:
+                </span>
+                <p className="text-xs text-foreground font-sans leading-relaxed break-words whitespace-pre-wrap bg-background/80 p-2.5 rounded-md border border-emerald-500/20 shadow-2xs">
+                  {String((caseDto.context as Record<string, unknown>).resolutionNote)}
+                </p>
+              </div>
+            )}
+          </div>
+
+          {onDeriveConversation && (
+            <div className="pt-1 space-y-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setDeriveOpen((open) => {
+                    const next = !open;
+                    if (next && !deriveDept && caseDto.departmentId) {
+                      setDeriveDept(caseDto.departmentId);
+                    }
+                    return next;
+                  });
+                }}
+                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg bg-primary text-primary-foreground text-[11px] font-bold uppercase tracking-wide hover:brightness-95 transition disabled:opacity-40"
+              >
+                <Send className="size-3.5" /> Reabrir y derivar a un área
+              </button>
+
+              {deriveOpen && (
+                <div className="space-y-2 text-left p-2.5 bg-muted/40 border border-border/80 rounded-xl">
+                  <div>
+                    <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block mb-1">
+                      Área destino
+                    </label>
+                    <select
+                      value={deriveDept}
+                      onChange={(e) => setDeriveDept(e.target.value)}
+                      className="w-full text-xs px-2.5 py-2 border border-border rounded-lg bg-background"
+                    >
+                      <option value="">Elige el área</option>
+                      {departments.map((department) => (
+                        <option key={department.id} value={department.id}>
+                          {department.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block mb-1">
+                      Motivo de reapertura
+                    </label>
+                    <input
+                      value={deriveReason}
+                      onChange={(e) => setDeriveReason(e.target.value)}
+                      placeholder="Ej: Comprobante nuevo enviado por el cliente"
+                      className="w-full text-xs px-2.5 py-2 border border-border rounded-lg bg-background"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy || !deriveDept}
+                    onClick={() => {
+                      void onDeriveConversation(deriveDept, deriveReason);
+                      setDeriveOpen(false);
+                    }}
+                    className="w-full py-2 rounded-lg bg-primary text-primary-foreground text-[10px] font-bold uppercase tracking-wide disabled:opacity-40 hover:brightness-105 transition"
+                  >
+                    Confirmar reapertura y derivación
+                  </button>
+                </div>
+              )}
+            </div>
           )}
         </div>
       )}

@@ -28,7 +28,7 @@ import {
 import type { CustomerDto } from "../domain/customer";
 import { customerGateway } from "../infrastructure/customer.gateway";
 import { tagsGateway } from "@/modules/tags/infrastructure/tags.gateway";
-import { getTagColorPreset, type TagItem } from "@/modules/tags/domain/tag";
+import { getTagColorPreset, resolveTagHex, type TagItem } from "@/modules/tags/domain/tag";
 
 interface ContactDialogProps {
   open: boolean;
@@ -154,6 +154,8 @@ export function ContactDialog({
         targetCustomer = await findExistingCustomer(cleanId, phoneToUse);
       }
 
+      const validTagIds = await tagsGateway.ensureBackendTagIds(selectedTagIds, availableTags);
+
       if (targetCustomer?.id) {
         if (phoneToUse && targetCustomer.waPhone !== phoneToUse) {
           targetCustomer = await customerGateway.update(targetCustomer.id, {
@@ -163,7 +165,7 @@ export function ContactDialog({
             email: email.trim() || targetCustomer.email || undefined,
             address: address.trim() || targetCustomer.address || undefined,
             notes: notes.trim() || targetCustomer.notes || undefined,
-            tagIds: selectedTagIds.length > 0 ? selectedTagIds : undefined,
+            tagIds: validTagIds.length > 0 ? validTagIds : undefined,
           });
           setWaPhone(phoneToUse);
         }
@@ -178,7 +180,7 @@ export function ContactDialog({
         if (syncRes.customer.email) {
           setEmail(syncRes.customer.email);
         }
-        setSelectedTagIds(syncRes.customer.tags?.map((t) => t.id) || selectedTagIds);
+        setSelectedTagIds(syncRes.customer.tags?.map((t) => t.id) || validTagIds);
         toast.success(
           `Sincronizado con éxito: ${syncRes.contractsCount} contrato(s) y sectores: ${syncRes.syncedSectors.join(", ")}`,
         );
@@ -192,7 +194,7 @@ export function ContactDialog({
           email: email.trim() || null,
           address: address.trim() || null,
           notes: notes.trim() || null,
-          tagIds: selectedTagIds,
+          tagIds: validTagIds,
         });
         const syncRes = await customerGateway.syncIsp(created.id, cleanId);
         toast.success(
@@ -233,6 +235,8 @@ export function ContactDialog({
         targetCustomer = await findExistingCustomer(cleanNationalId, cleanPhone);
       }
 
+      const validTagIds = await tagsGateway.ensureBackendTagIds(selectedTagIds, availableTags);
+
       if (targetCustomer?.id) {
         saved = await customerGateway.update(targetCustomer.id, {
           fullName: trimmedName,
@@ -241,7 +245,7 @@ export function ContactDialog({
           email: email.trim() || null,
           address: address.trim() || null,
           notes: notes.trim() || null,
-          tagIds: selectedTagIds,
+          tagIds: validTagIds,
         });
         toast.success("Contacto actualizado con éxito");
       } else {
@@ -252,7 +256,7 @@ export function ContactDialog({
           email: email.trim() || null,
           address: address.trim() || null,
           notes: notes.trim() || null,
-          tagIds: selectedTagIds,
+          tagIds: validTagIds,
         });
         toast.success("Contacto registrado con éxito");
       }
@@ -406,10 +410,7 @@ export function ContactDialog({
                   availableTags
                     .filter((t) => selectedTagIds.includes(t.id))
                     .map((tag) => {
-                      const hex =
-                        tag.color && tag.color !== "#ffffff4d" && tag.color !== "#ffffff"
-                          ? tag.color
-                          : "#64748b";
+                      const hex = resolveTagHex(tag.color);
 
                       return (
                         <span
@@ -482,10 +483,7 @@ export function ContactDialog({
                   </span>
                 ) : (
                   filteredUnassignedTags.map((tag) => {
-                    const hex =
-                      tag.color && tag.color !== "#ffffff4d" && tag.color !== "#ffffff"
-                        ? tag.color
-                        : "#64748b";
+                    const hex = resolveTagHex(tag.color);
 
                     return (
                       <button
@@ -517,54 +515,74 @@ export function ContactDialog({
                 Contratos Técnicos ISP ({customer.contracts.length})
               </h4>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {customer.contracts.map((c) => (
-                  <div
-                    key={c.id}
-                    className="p-3 rounded-xl border border-border/80 bg-background text-xs space-y-1.5 shadow-2xs"
-                  >
-                    <div className="flex justify-between items-center mb-1">
-                      <span className="font-bold text-primary text-sm">#{c.contractNumber}</span>
-                      <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
-                          c.status === "active"
-                            ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                            : "bg-destructive/15 text-destructive"
-                        }`}
+                {[...customer.contracts]
+                  .sort((a, b) => {
+                    const aAct =
+                      a.status?.toLowerCase() === "active" || a.status?.toLowerCase() === "activo";
+                    const bAct =
+                      b.status?.toLowerCase() === "active" || b.status?.toLowerCase() === "activo";
+                    if (aAct && !bAct) return -1;
+                    if (!aAct && bAct) return 1;
+                    return 0;
+                  })
+                  .map((c) => {
+                    const isStrictActive =
+                      c.status?.toLowerCase() === "active" || c.status?.toLowerCase() === "activo";
+                    return (
+                      <div
+                        key={c.id}
+                        className="p-3 rounded-xl border border-border/80 bg-background text-xs space-y-1.5 shadow-2xs"
                       >
-                        {c.status}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-1 text-[11px]">
-                      <p className="text-muted-foreground">
-                        Sector:{" "}
-                        <span className="font-semibold text-foreground">{c.sector || "N/A"}</span>
-                      </p>
-                      <p className="text-muted-foreground truncate">
-                        OLT:{" "}
-                        <span className="font-semibold text-foreground">
-                          {c.oltName || "Sin OLT"}
-                        </span>
-                        {c.pon ? (
-                          <span className="text-[10px] text-muted-foreground ml-1">
-                            (PON {c.pon})
+                        <div className="flex justify-between items-center mb-1">
+                          <span className="font-bold text-primary text-sm">
+                            #{c.contractNumber}
                           </span>
-                        ) : null}
-                      </p>
-                    </div>
-                    {c.serial && (
-                      <p className="text-muted-foreground text-[11px] truncate">
-                        Serial / MAC:{" "}
-                        <span className="font-mono font-medium text-foreground">{c.serial}</span>
-                      </p>
-                    )}
-                    {c.address && (
-                      <p className="text-muted-foreground text-[11px] pt-1 border-t border-border/40 mt-1 leading-snug break-words">
-                        <span className="font-semibold text-foreground">📍 Dirección:</span>{" "}
-                        {c.address}
-                      </p>
-                    )}
-                  </div>
-                ))}
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
+                              isStrictActive
+                                ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                                : "bg-destructive/15 text-destructive"
+                            }`}
+                          >
+                            {c.status}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-1 text-[11px]">
+                          <p className="text-muted-foreground">
+                            Sector:{" "}
+                            <span className="font-semibold text-foreground">
+                              {c.sector || "N/A"}
+                            </span>
+                          </p>
+                          <p className="text-muted-foreground truncate">
+                            OLT:{" "}
+                            <span className="font-semibold text-foreground">
+                              {c.oltName || "Sin OLT"}
+                            </span>
+                            {c.pon ? (
+                              <span className="text-[10px] text-muted-foreground ml-1">
+                                (PON {c.pon})
+                              </span>
+                            ) : null}
+                          </p>
+                        </div>
+                        {c.serial && (
+                          <p className="text-muted-foreground text-[11px] truncate">
+                            Serial / MAC:{" "}
+                            <span className="font-mono font-medium text-foreground">
+                              {c.serial}
+                            </span>
+                          </p>
+                        )}
+                        {c.address && (
+                          <p className="text-muted-foreground text-[11px] pt-1 border-t border-border/40 mt-1 leading-snug break-words">
+                            <span className="font-semibold text-foreground">📍 Dirección:</span>{" "}
+                            {c.address}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
               </div>
             </div>
           )}

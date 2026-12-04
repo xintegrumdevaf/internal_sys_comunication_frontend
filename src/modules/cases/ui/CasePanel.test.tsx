@@ -8,6 +8,14 @@ vi.mock("@/modules/cases/infrastructure/case.gateway", () => ({
   advanceCase: vi.fn(),
 }));
 
+vi.mock("@/modules/identity/application/use-session", () => ({
+  useSession: () => ({
+    primaryDepartmentId: "dept_support",
+    departmentIds: ["dept_support"],
+    role: "agent",
+  }),
+}));
+
 const mockCase: CaseDto = {
   id: "case_123",
   conversationId: "conv_123",
@@ -488,5 +496,171 @@ describe("CasePanel - Desambiguación de Contratos", () => {
     // Al hacer clic en diagnosticar, debe llamar a onDiagnose con "contract-2"
     fireEvent.click(diagBtn);
     expect(onDiagnoseMock).toHaveBeenCalledWith("contract-2");
+  });
+});
+
+describe("CasePanel - quién atiende", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("con un agente asignado y el caso en espera, no dice que responde la IA", () => {
+    render(
+      <CasePanel
+        caseDto={{
+          ...mockCase,
+          status: "WAITING_USER",
+          automation: null,
+          assignedAgentId: "agent_traslados",
+          assignedAgentName: "Andres Traslados 1",
+        }}
+        assignedAgentName="Andres Traslados 1"
+        busy={false}
+        canWrite={true}
+        departments={[]}
+        onOpenSummary={vi.fn()}
+        onComplete={vi.fn()}
+        onCancel={vi.fn()}
+        onTransfer={vi.fn()}
+        onDisableAutomation={vi.fn()}
+        onReactivateAutomation={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByText(/Atendido por Asistente IA/i)).not.toBeInTheDocument();
+    expect(screen.getByText("Andres Traslados 1")).toBeInTheDocument();
+  });
+
+  it("renderiza la auditoría de cierre y la nota completa en bloques destacados cuando el caso está COMPLETED", () => {
+    render(
+      <CasePanel
+        caseDto={{
+          ...mockCase,
+          status: "COMPLETED",
+          context: {
+            workflowType: "SUPPORT_INTERNET",
+            data: {},
+            closedByAgentName: "Alexandra Morquecho",
+            closeReason: "RESOLVED",
+            closedAt: "2026-11-05T13:14:00.000Z",
+            resolutionNote:
+              "Se verificó atenuación de fibra en domicilio (-19 dBm) y se reemplazó jumper óptico SC/APC.",
+          },
+        }}
+        assignedAgentName="Alexandra Morquecho"
+        busy={false}
+        canWrite={false}
+        departments={[]}
+        onOpenSummary={vi.fn()}
+        onComplete={vi.fn()}
+        onCancel={vi.fn()}
+        onTransfer={vi.fn()}
+        onDisableAutomation={vi.fn()}
+        onReactivateAutomation={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Cerrado por")).toBeInTheDocument();
+    expect(screen.getByText("Alexandra Morquecho")).toBeInTheDocument();
+    expect(screen.getAllByText("Resuelto").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/Nota de Cierre \/ Resolución/i)).toBeInTheDocument();
+    expect(
+      screen.getAllByText(/Se verificó atenuación de fibra en domicilio \(-19 dBm\)/i).length,
+    ).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/Estado del [cC]aso/i).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("filtra el selector de agentes según departamento y disponibilidad", () => {
+    const mockAgents = [
+      {
+        id: "agent_offline_soporte",
+        name: "Ariel Paucar",
+        primaryDepartmentId: "dept_support",
+        departmentIds: ["dept_support"],
+        active: false,
+        autoAssignEnabled: false,
+      },
+      {
+        id: "agent_online_soporte",
+        name: "Daysi Pilataxi",
+        primaryDepartmentId: "dept_traslados",
+        departmentIds: ["dept_traslados", "dept_support"], // Multidepartamento
+        activeDepartmentIds: ["dept_traslados", "dept_support"],
+        active: true,
+        autoAssignEnabled: true,
+      },
+      {
+        id: "agent_online_facturacion",
+        name: "Emilie Matiz",
+        primaryDepartmentId: "dept_billing",
+        departmentIds: ["dept_billing"],
+        active: true,
+        autoAssignEnabled: true,
+      },
+      {
+        id: "agent_inactive_facturacion",
+        name: "Carlos Inactivo",
+        primaryDepartmentId: "dept_billing",
+        departmentIds: ["dept_billing"],
+        active: false,
+        autoAssignEnabled: false,
+      },
+    ];
+
+    render(
+      <CasePanel
+        caseDto={mockCase}
+        busy={false}
+        canWrite={true}
+        departments={[
+          {
+            id: "dept_support",
+            name: "Soporte Técnico",
+            slug: "support",
+            visibility: "shared",
+            active: true,
+          },
+          {
+            id: "dept_billing",
+            name: "Facturación",
+            slug: "billing",
+            visibility: "shared",
+            active: true,
+          },
+          {
+            id: "dept_traslados",
+            name: "Traslados",
+            slug: "traslados",
+            visibility: "shared",
+            active: true,
+          },
+        ]}
+        agents={mockAgents}
+        onOpenSummary={vi.fn()}
+        onComplete={vi.fn()}
+        onCancel={vi.fn()}
+        onTransfer={vi.fn()}
+        onDisableAutomation={vi.fn()}
+        onReactivateAutomation={vi.fn()}
+      />,
+    );
+
+    // Abrir transferencia
+    fireEvent.click(screen.getByRole("button", { name: /Transferir caso \/ Área/i }));
+
+    // En mi departamento (dept_support) se ven los agentes del área (incluso inactivos)
+    expect(screen.getByRole("option", { name: /Ariel Paucar/ })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Daysi Pilataxi" })).toBeInTheDocument();
+
+    // Emilie Matiz NO debe aparecer en el departamento de Soporte Técnico
+    expect(screen.queryByRole("option", { name: "Emilie Matiz" })).not.toBeInTheDocument();
+
+    // Cambiar a otro departamento (Facturación)
+    const deptSelect = screen.getByDisplayValue(/Mismo departamento/i);
+    fireEvent.change(deptSelect, { target: { value: "dept_billing" } });
+
+    // En otro departamento solo se ven los agentes activos
+    expect(screen.getByRole("option", { name: "Emilie Matiz" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /Carlos Inactivo/ })).not.toBeInTheDocument();
   });
 });

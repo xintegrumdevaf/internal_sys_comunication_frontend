@@ -14,6 +14,7 @@ import {
   listAgentQualityStats,
   listQualityReviews,
   requestOnDemandReview,
+  reanalyzeAllQualityReviews,
 } from "@/modules/quality/infrastructure/quality.gateway";
 
 export type QualityBoardFilters = {
@@ -52,24 +53,48 @@ function toIsoEnd(dateYmd: string): string | undefined {
 const PENDING_POLL_MS = 15_000;
 const FULL_RELOAD_EVERY_N = 3;
 
-export function useQualityBoard(opts?: { pausePolling?: boolean }) {
+export function useQualityBoard(opts?: {
+  pausePolling?: boolean;
+  initialFilterOverrides?: Partial<QualityBoardFilters>;
+}) {
   const pausePolling = opts?.pausePolling === true;
   const session = useSession();
-  const [filters, setFilters] = useState<QualityBoardFilters>(initialFilters);
+  const [filters, setFilters] = useState<QualityBoardFilters>(() => {
+    const base = initialFilters();
+    const ov = opts?.initialFilterOverrides;
+    if (!ov) return base;
+    return {
+      from: ov.from || base.from,
+      to: ov.to || base.to,
+      departmentId: ov.departmentId ?? base.departmentId,
+      agentId: ov.agentId ?? base.agentId,
+      status: ov.status ?? base.status,
+      minScore: ov.minScore ?? base.minScore,
+      maxScore: ov.maxScore ?? base.maxScore,
+    };
+  });
   const [stats, setStats] = useState<AgentQualityStatsDto[]>([]);
   const [reviews, setReviews] = useState<QualityReviewDto[]>([]);
   const [pendingCount, setPendingCount] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [analyzingCaseId, setAnalyzingCaseId] = useState<string | null>(null);
   const [batchBusy, setBatchBusy] = useState(false);
   const [backendUnavailable, setBackendUnavailable] = useState(false);
+  const hasLoadedOnce = useRef(false);
   const pollTicks = useRef(0);
 
   const reload = useCallback(
     async (optsReload?: { silent?: boolean }) => {
       if (!session) return;
       const silent = optsReload?.silent === true;
-      if (!silent) setLoading(true);
+      if (!silent) {
+        if (!hasLoadedOnce.current) {
+          setInitialLoading(true);
+        } else {
+          setRefreshing(true);
+        }
+      }
       try {
         const from = toIsoStart(filters.from);
         const to = toIsoEnd(filters.to);
@@ -92,6 +117,7 @@ export function useQualityBoard(opts?: { pausePolling?: boolean }) {
         setReviews(reviewList);
         setPendingCount(pending);
         setBackendUnavailable(false);
+        hasLoadedOnce.current = true;
       } catch (e) {
         if (e instanceof ApiError && (e.status === 404 || e.status === 501)) {
           setStats([]);
@@ -105,7 +131,10 @@ export function useQualityBoard(opts?: { pausePolling?: boolean }) {
           }
         }
       } finally {
-        if (!silent) setLoading(false);
+        if (!silent) {
+          setInitialLoading(false);
+          setRefreshing(false);
+        }
       }
     },
     [session, filters],
@@ -200,6 +229,32 @@ export function useQualityBoard(opts?: { pausePolling?: boolean }) {
     }
   }, [session, batchBusy, analyzingCaseId, filters, reload]);
 
+  const reanalyzeAllChats = useCallback(async () => {
+    if (!session || batchBusy || analyzingCaseId) return;
+    setBatchBusy(true);
+    try {
+      const result = await reanalyzeAllQualityReviews({
+        from: toIsoStart(filters.from),
+        to: toIsoEnd(filters.to),
+        departmentId: filters.departmentId || undefined,
+        agentId: filters.agentId || undefined,
+      });
+      setPendingCount(result.pendingTotal);
+      if (result.enqueued === 0) {
+        toast.message("No hay chats evaluados en este rango para reanalizar.");
+      } else {
+        toast.success(
+          `Reanálisis masivo iniciado: ${result.enqueued} chat(s) encolados. El worker los recalculará en segundo plano.`,
+        );
+      }
+      await reload({ silent: true });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "No se pudo iniciar el reanálisis masivo");
+    } finally {
+      setBatchBusy(false);
+    }
+  }, [session, batchBusy, analyzingCaseId, filters, reload]);
+
   return {
     session,
     filters,
@@ -207,12 +262,14 @@ export function useQualityBoard(opts?: { pausePolling?: boolean }) {
     stats,
     reviews,
     pendingCount,
-    loading,
+    loading: initialLoading,
+    refreshing,
     analyzingCaseId,
     batchBusy,
     backendUnavailable,
     reload,
     analyzeChat,
     analyzePendingChats,
+    reanalyzeAllChats,
   };
 }

@@ -36,94 +36,23 @@ const INITIAL_FILTERS: MessageTemplateFilters = {
   status: "",
 };
 
-// Datos muestra por defecto para replicar la experiencia si el backend no retorna conexiones
-const DEFAULT_CONNECTIONS: WabaConnectionDto[] = [
-  { id: "default", name: "Línea Oficial WhatsApp", status: "active" },
-];
-
-const DEFAULT_TEMPLATES: MessageTemplate[] = [
-  {
-    id: "tpl_1",
-    name: "incumplimientopago",
-    category: "UTILITY",
-    language: "pt_BR",
-    languageLabel: "BR Português (BR)",
-    connectionId: "default",
-    connectionName: "Línea Oficial WhatsApp",
-    status: "APPROVED",
-    header: { type: "NONE" },
-    body: "Estimado/a cliente: Hasta el momento no hemos recibido el pago acordado. Para evitar la suspensión temporal del servicio, le solicitamos realizar el pago a la brevedad.",
-    variables: [],
-    createdAt: "2026-08-20T10:00:00Z",
-  },
-  {
-    id: "tpl_2",
-    name: "corte_servicio",
-    category: "MARKETING",
-    language: "es_MX",
-    languageLabel: "MX Español (México)",
-    connectionId: "default",
-    connectionName: "Línea Oficial WhatsApp",
-    status: "APPROVED",
-    header: { type: "NONE" },
-    body: "Aviso: Estimado cliente, *su pago continúa pendiente y el servicio podría interrumpirse.* Le invitamos a regularizar su cuenta.",
-    variables: [],
-    createdAt: "2026-08-21T11:30:00Z",
-  },
-  {
-    id: "tpl_3",
-    name: "validacion_pago_cuenca",
-    category: "UTILITY",
-    language: "es_MX",
-    languageLabel: "MX Español (México)",
-    connectionId: "default",
-    connectionName: "Línea Oficial WhatsApp",
-    status: "APPROVED",
-    header: { type: "NONE" },
-    body: "Estimado cliente XGO: 🤝 Su factura correspondiente a Agosto aún registra saldo pendiente. Regularice su pago hoy mismo.",
-    variables: [],
-    createdAt: "2026-08-22T09:15:00Z",
-  },
-  {
-    id: "tpl_4",
-    name: "bienvenida_xgo",
-    category: "MARKETING",
-    language: "es",
-    languageLabel: "ES Español",
-    connectionId: "default",
-    connectionName: "Línea Oficial WhatsApp",
-    status: "APPROVED",
-    header: { type: "NONE" },
-    body: "¡Hola! Bienvenido a XGO, tu conexión confiable 🚀 Estamos aquí para ayudarte a sacar el máximo provecho a tu plan.",
-    variables: [],
-    createdAt: "2026-08-23T14:20:00Z",
-  },
-  {
-    id: "tpl_5",
-    name: "primer_aviso_pago",
-    category: "UTILITY",
-    language: "es",
-    languageLabel: "ES Español",
-    connectionId: "default",
-    connectionName: "Línea Oficial WhatsApp",
-    status: "PENDING",
-    header: { type: "NONE" },
-    body: "Estimado cliente {{1}}: Recordamos que su factura {{2}} vence pronto.",
-    variables: ["1", "2"],
-    createdAt: "2026-08-27T10:00:00Z",
-  },
-];
-
 const PENDING_POLL_INTERVAL_MS = 10_000;
 
 export type CreateTemplateResult = { success: boolean; error?: string };
 
-export function useMessageTemplates(opts?: { pausePolling?: boolean }) {
+export function useMessageTemplates(opts?: {
+  pausePolling?: boolean;
+  initialFilters?: Partial<MessageTemplateFilters>;
+  initialViewMode?: "list" | "grid";
+}) {
   const session = useSession();
   const pausePolling = opts?.pausePolling === true;
 
-  const [filters, setFilters] = useState<MessageTemplateFilters>(INITIAL_FILTERS);
-  const [viewMode, setViewMode] = useState<"list" | "grid">("list");
+  const [filters, setFilters] = useState<MessageTemplateFilters>(() => ({
+    ...INITIAL_FILTERS,
+    ...opts?.initialFilters,
+  }));
+  const [viewMode, setViewMode] = useState<"list" | "grid">(opts?.initialViewMode ?? "list");
   const [templates, setTemplates] = useState<MessageTemplate[]>([]);
   const [connections, setConnections] = useState<WabaConnectionDto[]>([]);
   const [loading, setLoading] = useState(true);
@@ -154,19 +83,17 @@ export function useMessageTemplates(opts?: { pausePolling?: boolean }) {
         });
         setTemplates(templatesRes);
       } catch {
-        // Fallback a DEFAULT_TEMPLATES solo si la API falla o no está disponible
-        setTemplates(DEFAULT_TEMPLATES);
+        setTemplates([]);
+        if (!optsReload?.silent) {
+          toast.error("No se pudieron cargar las plantillas desde el servidor");
+        }
       }
 
       try {
         const connectionsRes = await apiListConnections(agentId);
-        if (Array.isArray(connectionsRes) && connectionsRes.length > 0) {
-          setConnections(connectionsRes);
-        } else {
-          setConnections(DEFAULT_CONNECTIONS);
-        }
+        setConnections(Array.isArray(connectionsRes) ? connectionsRes : []);
       } catch {
-        setConnections(DEFAULT_CONNECTIONS);
+        setConnections([]);
       } finally {
         if (!optsReload?.silent) setLoading(false);
       }

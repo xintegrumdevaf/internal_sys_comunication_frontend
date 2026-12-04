@@ -11,8 +11,6 @@ import {
   MessagesSquare,
   Users,
   ArrowRightLeft,
-  Wifi,
-  WifiOff,
   LayoutDashboard,
   Building2,
   BrainCircuit,
@@ -21,13 +19,13 @@ import {
   Menu,
   X,
   Sparkles,
-  Power,
   Zap,
   Tag,
   Settings,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import { canAccessPath, modulesForSession } from "@/modules/identity/application/access-control";
 import {
@@ -37,6 +35,8 @@ import {
   useSession,
   useSessionLoading,
 } from "@/modules/identity/application/use-session";
+import { useSessionInactivity } from "@/modules/identity/application/use-session-inactivity";
+import { AgentPresenceMenu } from "@/modules/identity/ui/AgentPresenceMenu";
 import { MustChangePasswordModal } from "@/modules/identity/ui/MustChangePasswordModal";
 import { Switch } from "@/components/ui/switch";
 import { changePassword } from "@/modules/identity/infrastructure/auth.gateway";
@@ -47,6 +47,7 @@ import {
 import { useUnreadBadge } from "@/modules/realtime/application/unread.state";
 import { NotificationBell } from "@/modules/realtime/ui/NotificationBell";
 import { ThemeToggle } from "@/shared/theme/ThemeToggle";
+import { useErpEmbedBridge } from "@/shared/federation/useErpEmbedBridge";
 
 type NavItem = {
   icon: LucideIcon;
@@ -92,27 +93,28 @@ export function AppShell({
   children: ReactNode;
 }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const { isErpEmbed, exchanging } = useErpEmbedBridge();
   const session = useSession();
   const sessionLoading = useSessionLoading();
   const { logout } = useAuth();
   const {
+    availabilityStatus,
     autoAssignEnabled,
     activeDepartmentIds,
+    setPresenceStatus,
     setAvailability,
-    toggleAvailability,
     toggleDepartmentQueue,
     updating: updatingAvailability,
   } = useMyAvailability();
   const { data: allDepartments } = useDepartmentsQuery();
-  const [queueMenuOpen, setQueueMenuOpen] = useState(false);
-  const queueMenuRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
 
-  useRealtimeSession(session?.id ?? null);
+  useRealtimeSession(session);
+  useSessionInactivity(session);
   const connected = useRealtimeConnected();
 
   const activeIds = useMemo(() => {
@@ -140,28 +142,6 @@ export function AppShell({
     return userDepartments.filter((d) => activeIds.includes(d.id)).length;
   }, [userDepartments, activeIds]);
 
-  const queueSummaryLabel = useMemo(() => {
-    if (!autoAssignEnabled) return "En pausa";
-    if (activeQueuesCount === 0) return "Sin colas";
-    if (activeQueuesCount === 1) {
-      const activeDept = userDepartments.find((d) => activeIds.includes(d.id));
-      return activeDept ? activeDept.name : "1 cola";
-    }
-    return `${activeQueuesCount} colas`;
-  }, [autoAssignEnabled, activeQueuesCount, userDepartments, activeIds]);
-
-  // Cerrar popover de colas al hacer clic afuera
-  useEffect(() => {
-    if (!queueMenuOpen) return;
-    const handleClickOutside = (e: MouseEvent) => {
-      if (queueMenuRef.current && !queueMenuRef.current.contains(e.target as Node)) {
-        setQueueMenuOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [queueMenuOpen]);
-
   // Cerrar menú móvil al cambiar de ruta
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -178,22 +158,23 @@ export function AppShell({
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    if (sessionLoading) return;
+    if (sessionLoading || (isErpEmbed && exchanging)) return;
     if (!session && pathname !== "/login") {
+      if (isErpEmbed) return;
       void navigate({ to: "/login", replace: true });
       return;
     }
     if (session && !canAccessPath(session, pathname)) {
       void navigate({ to: session.landing, replace: true });
     }
-  }, [session, sessionLoading, pathname, navigate]);
+  }, [session, sessionLoading, isErpEmbed, exchanging, pathname, navigate]);
 
-  if (sessionLoading) {
+  if (sessionLoading || (isErpEmbed && !session)) {
     return (
       <div className="min-h-screen bg-background grid place-items-center text-muted-foreground text-sm font-medium">
         <div className="flex flex-col items-center gap-3">
           <div className="size-8 rounded-full border-2 border-primary border-t-transparent animate-spin" />
-          <p>Cargando sesión…</p>
+          <p>{isErpEmbed ? "Conectando sesión SSO desde ERP…" : "Cargando sesión…"}</p>
         </div>
       </div>
     );
@@ -254,23 +235,56 @@ export function AppShell({
       <div className="p-3 border-t border-border bg-card relative shrink-0">
         {menuOpen && !changePasswordOpen && (
           <div className="absolute bottom-full left-3 right-3 mb-2 bg-card border border-border rounded-xl shadow-xl overflow-hidden z-30 animate-fade-up">
-            <div className="flex items-center justify-between px-3.5 py-2.5 bg-muted/30 border-b border-border">
-              <div className="flex items-center gap-2">
-                <span
-                  className={`size-2 rounded-full ${
-                    autoAssignEnabled ? "bg-emerald-500 animate-pulse" : "bg-muted-foreground/60"
-                  }`}
-                />
-                <span className="text-xs font-semibold text-foreground">
-                  {autoAssignEnabled ? "Disponible para asignación" : "En pausa / Desconectado"}
+            <div className="px-3.5 py-2.5 bg-muted/30 border-b border-border space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                  Presencia
                 </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={updatingAvailability}
+                    onClick={() => void setPresenceStatus("available")}
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold transition-colors cursor-pointer ${
+                      availabilityStatus === "available"
+                        ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
+                        : "text-muted-foreground hover:bg-muted"
+                    }`}
+                  >
+                    En línea
+                  </button>
+                  <button
+                    type="button"
+                    disabled={updatingAvailability}
+                    onClick={() => void setPresenceStatus("paused")}
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold transition-colors cursor-pointer ${
+                      availabilityStatus !== "available"
+                        ? "bg-amber-500/20 text-amber-700 dark:text-amber-300"
+                        : "text-muted-foreground hover:bg-muted"
+                    }`}
+                  >
+                    En pausa
+                  </button>
+                </div>
               </div>
-              <Switch
-                checked={autoAssignEnabled}
-                disabled={updatingAvailability}
-                onCheckedChange={(checked) => void setAvailability(checked)}
-                aria-label="Disponibilidad para asignación automática"
-              />
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`size-2 rounded-full ${
+                      autoAssignEnabled ? "bg-emerald-500 animate-pulse" : "bg-muted-foreground/60"
+                    }`}
+                  />
+                  <span className="text-xs font-semibold text-foreground">
+                    Asignación automática
+                  </span>
+                </div>
+                <Switch
+                  checked={autoAssignEnabled}
+                  disabled={updatingAvailability || availabilityStatus !== "available"}
+                  onCheckedChange={(checked) => void setAvailability(checked)}
+                  aria-label="Disponibilidad para asignación automática"
+                />
+              </div>
             </div>
             {userDepartments.length > 1 && (
               <div className="px-3.5 py-2.5 border-b border-border bg-muted/10 space-y-2">
@@ -373,49 +387,66 @@ export function AppShell({
             />
           </button>
         </div>
+        <div className="mt-1.5 px-2 flex items-center justify-between text-[10px] font-mono text-muted-foreground/75">
+          <span>GoTicket Web</span>
+          <span
+            title={`Versión desplegada: v${import.meta.env.VITE_APP_VERSION ?? "0.2.33"}${
+              import.meta.env.VITE_BUILD_DATE ? ` · Build ${import.meta.env.VITE_BUILD_DATE}` : ""
+            }`}
+            className="px-1.5 py-0.5 rounded bg-muted/60 border border-border/60 font-semibold text-muted-foreground"
+          >
+            v{import.meta.env.VITE_APP_VERSION ?? "0.2.33"}
+          </span>
+        </div>
       </div>
     </>
   );
 
   return (
     <div className="h-screen w-screen bg-background text-foreground font-sans flex overflow-hidden">
-      {/* Modal bloqueante obligatorio si mustChangePassword está activo */}
-      {session.mustChangePassword && <MustChangePasswordModal isOpen={true} />}
+      {/* Modal bloqueante obligatorio si mustChangePassword está activo (omitido en SSO embebido ERP) */}
+      {!isErpEmbed && session.mustChangePassword && <MustChangePasswordModal isOpen={true} />}
 
-      {/* Sidebar Desktop */}
-      <aside className="hidden lg:flex w-64 border-r border-border flex-col bg-card shrink-0 select-none">
-        {renderNavContent()}
-      </aside>
+      {/* Sidebar Desktop (oculto cuando corre incrustado dentro del ERP) */}
+      {!isErpEmbed && (
+        <aside className="hidden lg:flex w-64 border-r border-border flex-col bg-card shrink-0 select-none">
+          {renderNavContent()}
+        </aside>
+      )}
 
       {/* Drawer Móvil con Overlay */}
-      {mobileMenuOpen && (
+      {!isErpEmbed && mobileMenuOpen && (
         <div
           className="fixed inset-0 bg-black/60 backdrop-blur-xs z-40 lg:hidden transition-opacity animate-fade-in"
           onClick={() => setMobileMenuOpen(false)}
           aria-hidden="true"
         />
       )}
-      <aside
-        className={`fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] bg-card border-r border-border flex flex-col shadow-2xl lg:hidden transform transition-transform duration-200 ease-in-out ${
-          mobileMenuOpen ? "translate-x-0" : "-translate-x-full"
-        }`}
-      >
-        {renderNavContent()}
-      </aside>
+      {!isErpEmbed && (
+        <aside
+          className={`fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] bg-card border-r border-border flex flex-col shadow-2xl lg:hidden transform transition-transform duration-200 ease-in-out ${
+            mobileMenuOpen ? "translate-x-0" : "-translate-x-full"
+          }`}
+        >
+          {renderNavContent()}
+        </aside>
+      )}
 
       {/* Área Principal */}
       <main className="flex-1 flex flex-col overflow-hidden min-w-0 h-full">
-        <header className="h-14 border-b border-border bg-card flex items-center justify-between px-4 sm:px-6 shrink-0 gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-1.5 -ml-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-foreground/5 shrink-0 transition-colors"
-              aria-label="Abrir menú de navegación"
-            >
-              <Menu className="size-5" />
-            </button>
-            <div className="flex items-center gap-2.5 min-w-0">
+        <header className="h-14 border-b border-border bg-card flex items-center justify-between px-3 sm:px-6 shrink-0 gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+            {!isErpEmbed && (
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(true)}
+                className="lg:hidden p-1.5 -ml-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-foreground/5 shrink-0 transition-colors"
+                aria-label="Abrir menú de navegación"
+              >
+                <Menu className="size-5" />
+              </button>
+            )}
+            <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
               <div className="size-7 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
                 <Icon className="size-4" />
               </div>
@@ -425,145 +456,21 @@ export function AppShell({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            {/* Toggle de Disponibilidad / Asignación en Header */}
-            {userDepartments.length <= 1 ? (
-              <button
-                type="button"
-                disabled={updatingAvailability}
-                onClick={() => void toggleAvailability()}
-                title={
-                  autoAssignEnabled
-                    ? "Disponible para asignación automática (clic para pausar)"
-                    : "En pausa / Desconectado de asignación (clic para activar)"
-                }
-                className={`flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] font-semibold transition-all shadow-xs cursor-pointer ${
-                  autoAssignEnabled
-                    ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20"
-                    : "bg-background border-border text-foreground/80 hover:bg-foreground/5 hover:text-foreground"
-                }`}
-              >
-                <span
-                  className={`size-2 rounded-full ${
-                    autoAssignEnabled
-                      ? "bg-emerald-500 animate-pulse ring-2 ring-emerald-500/20"
-                      : "bg-amber-500"
-                  }`}
-                />
-                <span className="hidden sm:inline font-bold">
-                  {autoAssignEnabled ? "Disponible" : "En pausa"}
-                </span>
-                <Power className="size-3 ml-0.5 text-muted-foreground" />
-              </button>
-            ) : (
-              <div className="relative" ref={queueMenuRef}>
-                <button
-                  type="button"
-                  disabled={updatingAvailability}
-                  onClick={() => setQueueMenuOpen((v) => !v)}
-                  title="Gestionar disponibilidad y colas de atención (suplencia / turnos)"
-                  className={`flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] font-semibold transition-all shadow-xs cursor-pointer ${
-                    autoAssignEnabled
-                      ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20"
-                      : "bg-background border-border text-foreground/80 hover:bg-foreground/5 hover:text-foreground"
-                  }`}
-                >
-                  <span
-                    className={`size-2 rounded-full ${
-                      autoAssignEnabled
-                        ? "bg-emerald-500 animate-pulse ring-2 ring-emerald-500/20"
-                        : "bg-amber-500"
-                    }`}
-                  />
-                  <span className="hidden sm:inline font-bold">
-                    {autoAssignEnabled ? `Disponible · ${queueSummaryLabel}` : "En pausa"}
-                  </span>
-                  <ChevronDown
-                    className="size-3 ml-0.5 text-muted-foreground transition-transform duration-200"
-                    style={{ transform: queueMenuOpen ? "rotate(180deg)" : "none" }}
-                  />
-                </button>
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+            <AgentPresenceMenu
+              role={session.role}
+              availabilityStatus={availabilityStatus}
+              autoAssignEnabled={autoAssignEnabled}
+              activeDepartmentIds={activeIds}
+              primaryDepartmentId={session.primaryDepartmentId}
+              userDepartments={userDepartments}
+              updating={updatingAvailability}
+              onChangePresence={setPresenceStatus}
+              onChangeAutoAssign={setAvailability}
+              onToggleDepartmentQueue={toggleDepartmentQueue}
+            />
 
-                {queueMenuOpen && (
-                  <div className="absolute right-0 top-full mt-2 w-72 bg-card border border-border rounded-xl shadow-xl overflow-hidden z-50 animate-fade-up p-3 space-y-3">
-                    <div className="flex items-center justify-between pb-2.5 border-b border-border">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`size-2.5 rounded-full ${
-                            autoAssignEnabled
-                              ? "bg-emerald-500 animate-pulse"
-                              : "bg-muted-foreground/60"
-                          }`}
-                        />
-                        <div>
-                          <div className="text-xs font-bold text-foreground">
-                            {autoAssignEnabled ? "Disponible" : "En pausa"}
-                          </div>
-                          <div className="text-[10px] text-muted-foreground">
-                            {autoAssignEnabled
-                              ? "Recibiendo casos automáticos"
-                              : "Pausado (no recibe casos)"}
-                          </div>
-                        </div>
-                      </div>
-                      <Switch
-                        checked={autoAssignEnabled}
-                        disabled={updatingAvailability}
-                        onCheckedChange={(checked) => void setAvailability(checked)}
-                        aria-label="Disponibilidad global"
-                      />
-                    </div>
-
-                    <div>
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1.5 flex items-center justify-between">
-                        <span>Colas de atención</span>
-                        <span className="text-[9px] font-normal lowercase">
-                          {activeQueuesCount} activas
-                        </span>
-                      </div>
-                      <div className="space-y-1.5">
-                        {userDepartments.map((dept) => {
-                          const isPrimary = dept.id === session?.primaryDepartmentId;
-                          const isQueueActive = activeIds.includes(dept.id);
-                          return (
-                            <div
-                              key={dept.id}
-                              className="flex items-center justify-between p-2 rounded-lg bg-muted/30 hover:bg-muted/50 border border-border/60 transition-colors"
-                            >
-                              <div className="min-w-0 pr-2">
-                                <div className="text-xs font-semibold text-foreground truncate flex items-center gap-1.5">
-                                  <span>{dept.name}</span>
-                                  <span
-                                    className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold uppercase ${
-                                      isPrimary
-                                        ? "bg-primary/10 text-primary border border-primary/20"
-                                        : "bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20"
-                                    }`}
-                                  >
-                                    {isPrimary ? "Principal" : "Suplente"}
-                                  </span>
-                                </div>
-                                <div className="text-[10px] text-muted-foreground">
-                                  {isQueueActive ? "Asignación activa" : "Inactivo en esta cola"}
-                                </div>
-                              </div>
-                              <Switch
-                                checked={isQueueActive}
-                                disabled={updatingAvailability}
-                                onCheckedChange={() => void toggleDepartmentQueue(dept.id)}
-                                aria-label={`Activar cola ${dept.name}`}
-                              />
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            <div className="hidden md:flex items-center gap-1.5 px-3 py-1 rounded-full bg-background border border-border text-[11px] text-muted-foreground font-medium">
+            <div className="hidden xl:flex items-center gap-1.5 px-3 py-1 rounded-full bg-background border border-border text-[11px] text-muted-foreground font-medium">
               {connected ? (
                 <>
                   <span className="size-2 rounded-full bg-emerald-500 animate-pulse" />
@@ -581,14 +488,14 @@ export function AppShell({
 
             <ThemeToggle variant="dropdown" />
 
-            <div className="flex items-center gap-1.5 px-2.5 py-1 bg-primary/10 text-primary text-[10px] font-extrabold uppercase rounded-full ring-1 ring-primary/20">
+            <div className="hidden md:inline-flex items-center px-2.5 py-1 bg-primary/10 text-primary text-[10px] font-extrabold uppercase rounded-full ring-1 ring-primary/20 max-w-[150px] truncate">
               {session.roleLabel}
             </div>
           </div>
         </header>
 
-        <div className="flex-1 min-h-0 overflow-y-auto p-2 sm:p-6 lg:p-8 flex flex-col">
-          <div className="w-full flex-1 flex flex-col min-h-0">{children}</div>
+        <div className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden p-2 sm:p-6 lg:p-8 flex flex-col">
+          <div className="w-full max-w-full flex-1 flex flex-col min-h-0 min-w-0">{children}</div>
         </div>
       </main>
     </div>
@@ -683,7 +590,7 @@ function NavLink({
         <span className="truncate">{item.label}</span>
       </div>
       {showBadge && (
-        <span className="flex h-5 min-w-[20px] px-1.5 items-center justify-center rounded-full bg-danger text-[10px] font-extrabold text-white shadow-sm ring-2 ring-card shrink-0">
+        <span className="flex h-5 min-w-[20px] px-1.5 items-center justify-center rounded-full bg-[#25D366] dark:bg-[#00a884] text-[10px] font-extrabold text-white shadow-sm ring-2 ring-card shrink-0">
           {unreadBadge > 99 ? "99+" : unreadBadge}
         </span>
       )}
@@ -697,12 +604,14 @@ export function StatCard({
   unit,
   hint,
   tone = "default",
+  loading = false,
 }: {
   label: string;
   value: string;
   unit?: string;
   hint?: string;
   tone?: "default" | "danger" | "success" | "warning";
+  loading?: boolean;
 }) {
   const toneMap = {
     default: {
@@ -745,17 +654,24 @@ export function StatCard({
       >
         {label}
       </p>
-      <p
-        className={`text-2xl sm:text-3xl font-extrabold font-mono mt-2 tracking-tight ${toneMap.value}`}
-      >
-        {value}
-        {unit && (
-          <span className="text-xs sm:text-sm ml-1.5 font-sans font-normal text-muted-foreground">
-            {unit}
-          </span>
-        )}
-      </p>
-      {hint && (
+      {loading ? (
+        <div className="space-y-2.5 mt-2.5">
+          <Skeleton className="h-8 w-24 rounded-lg" />
+          <Skeleton className="h-3 w-32 rounded" />
+        </div>
+      ) : (
+        <p
+          className={`text-2xl sm:text-3xl font-extrabold font-mono mt-2 tracking-tight ${toneMap.value}`}
+        >
+          {value}
+          {unit && (
+            <span className="text-xs sm:text-sm ml-1.5 font-sans font-normal text-muted-foreground">
+              {unit}
+            </span>
+          )}
+        </p>
+      )}
+      {!loading && hint && (
         <p className={`text-[10px] sm:text-[11px] mt-1.5 truncate ${toneMap.hint}`}>{hint}</p>
       )}
     </div>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Copy, KeyRound, Plus, Search, ShieldCheck, UserX } from "lucide-react";
 import { toast } from "sonner";
 import { useDepartmentsQuery, useDirectoryUsers } from "@/modules/identity/application/use-session";
@@ -38,7 +38,13 @@ function roleText(role: AgentRole): string {
   return "Agente";
 }
 
-export function UsersDirectoryPanel() {
+export function UsersDirectoryPanel({
+  initialSearch,
+  onSearchChange,
+}: {
+  initialSearch?: string;
+  onSearchChange?: (search: string) => void;
+} = {}) {
   const users = useDirectoryUsers();
   const { data: departments = [] } = useDepartmentsQuery();
   const {
@@ -54,8 +60,15 @@ export function UsersDirectoryPanel() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState<FormState>(emptyForm);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch ?? "");
   const [pendingAutoAssignId, setPendingAutoAssignId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      onSearchChange?.(search);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [search, onSearchChange]);
   const [temporaryPasswordFor, setTemporaryPasswordFor] = useState<{
     name: string;
     password: string;

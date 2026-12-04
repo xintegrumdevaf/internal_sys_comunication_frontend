@@ -50,6 +50,7 @@ export interface TestConnectionResult {
 export interface SystemSettingsData {
   channels: WhatsAppChannelSettings;
   ai: AiProviderSettings;
+  telegram?: TelegramSettings;
 }
 
 export type AiModelType = "inference" | "embedding";
@@ -124,4 +125,149 @@ export interface TestNetworkConnectionResult {
       error?: string;
     }>;
   };
+}
+
+export type TelegramTopicCategory =
+  "SLA" | "INFRASTRUCTURE" | "DIGEST" | "QUEUE" | "QUALITY" | "DRIVE_SYNC" | "GENERAL";
+
+export interface TelegramTopicConfig {
+  id: string;
+  name: string;
+  category: TelegramTopicCategory;
+  threadId: number;
+  enabled: boolean;
+}
+
+export type TelegramAlertRuleCategory = "SLA" | "INFRASTRUCTURE" | "QUEUE";
+
+export interface TelegramAlertRuleConfig {
+  id: string;
+  name: string;
+  category: TelegramAlertRuleCategory;
+  threshold: number;
+  unit: string;
+  severity: "CRITICAL" | "WARNING" | "INFO";
+  enabled: boolean;
+  description: string;
+}
+
+export interface DriveMonitoredFileConfig {
+  key: string;
+  label: string;
+  expectedFileName: string;
+  expectedSheetName?: string | null;
+  fileId?: string | null;
+  staleThresholdHours?: number | null;
+  enabled: boolean;
+}
+
+export interface TelegramDriveMonitorSettings {
+  enabled: boolean;
+  staleThresholdHours: number;
+  notifyOnModification: boolean;
+  notifyOnStale: boolean;
+  files: DriveMonitoredFileConfig[];
+}
+
+export interface DriveFileSyncStatusItem {
+  fileKey: string;
+  label: string;
+  expectedFileName: string;
+  expectedSheetName?: string | null;
+  enabled: boolean;
+  thresholdHours: number;
+  fileId: string | null;
+  fileName: string;
+  lastModifiedTime: string | null;
+  formattedModifiedTime: string | null;
+  previousModifiedTime: string | null;
+  lastModifiedBy: string | null;
+  lastModifiedByEmail: string | null;
+  webViewLink: string | null;
+  version: string | null;
+  lastReportedAt: string | null;
+  elapsedHours: number | null;
+  elapsedLabel?: string | null;
+  isStale: boolean;
+}
+
+export interface DriveFileSyncStatusResponse {
+  enabled: boolean;
+  staleThresholdHours: number;
+  updatedAt: string | null;
+  timeZone: string;
+  files: DriveFileSyncStatusItem[];
+}
+
+export interface TelegramSettings {
+  enabled: boolean;
+  botToken: string;
+  defaultChatId: string;
+  topicsEnabled?: boolean;
+  topics?: TelegramTopicConfig[];
+  slaTopicId?: number | null;
+  infraTopicId?: number | null;
+  digestsTopicId?: number | null;
+  digestsEnabled: boolean;
+  digestHours: string[];
+  timeZone: string;
+  alertRules?: TelegramAlertRuleConfig[];
+  slaThresholdMinutes: number;
+  infraAlertMinCases: number;
+  queueSaturationThreshold: number;
+  webhookSecret?: string;
+  commandsEnabled: boolean;
+  aiCopilotEnabled: boolean;
+  driveMonitor?: TelegramDriveMonitorSettings;
+  frontendUrl?: string;
+}
+
+export interface TestTelegramAlertInput {
+  category: TelegramAlertRuleCategory | "DRIVE_SYNC";
+  chatId?: string;
+  botToken?: string;
+  messageThreadId?: number;
+}
+
+export interface TestTelegramTopicInput {
+  threadId?: number;
+  topicName?: string;
+  chatId?: string;
+  botToken?: string;
+}
+
+export interface TestTelegramMessageResult {
+  ok: boolean;
+  messageId?: number;
+  chatId?: string;
+  date?: number;
+  migratedToChatId?: string;
+}
+
+export interface TestTelegramResult {
+  ok: boolean;
+  bot?: {
+    id: number;
+    is_bot: boolean;
+    first_name: string;
+    username?: string;
+  };
+  messageSent?: boolean;
+  error?: string;
+  migratedToChatId?: string;
+}
+
+export interface SetTelegramWebhookResult {
+  webhookUrl: string;
+  registered: boolean;
+}
+
+export interface TelegramDetectedChat {
+  id: string;
+  title: string;
+  type: string;
+}
+
+export interface DetectTelegramChatsResult {
+  chats: TelegramDetectedChat[];
 }

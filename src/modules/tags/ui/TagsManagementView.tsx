@@ -18,18 +18,40 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { COLOR_SWATCHES, getTagColorPreset, type TagItem } from "../domain/tag";
+import { COLOR_SWATCHES, getTagColorPreset, resolveTagHex, type TagItem } from "../domain/tag";
 import {
-  loadTagsFromStorage,
   createTagInStorage,
-  updateTagInStorage,
   deleteTagFromStorage,
+  loadTagsFromStorage,
+  updateTagInStorage,
 } from "../infrastructure/tags.storage";
+import { tagsGateway } from "../infrastructure/tags.gateway";
 
-export function TagsManagementView() {
+export type TagsUrlSearchParams = {
+  search?: string;
+  view?: "list" | "grid";
+};
+
+export function TagsManagementView({
+  searchParams,
+  onSearchChange,
+}: {
+  searchParams?: TagsUrlSearchParams;
+  onSearchChange?: (patch: Partial<TagsUrlSearchParams>) => void;
+} = {}) {
   const [tags, setTags] = useState<TagItem[]>([]);
-  const [search, setSearch] = useState("");
-  const [viewMode, setViewMode] = useState<"list" | "grid">("list");
+  const [search, setSearch] = useState(searchParams?.search ?? "");
+  const [viewMode, setViewMode] = useState<"list" | "grid">(searchParams?.view ?? "list");
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      onSearchChange?.({
+        search: search.trim() || undefined,
+        view: viewMode,
+      });
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [search, viewMode, onSearchChange]);
 
   // Ref para el selector de color nativo (Pipeta / Eyedropper)
   const colorInputRef = useRef<HTMLInputElement>(null);
@@ -38,19 +60,20 @@ export function TagsManagementView() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTag, setEditingTag] = useState<TagItem | null>(null);
   const [tagName, setTagName] = useState("");
-  const [selectedColor, setSelectedColor] = useState("#ffffff4d");
+  const [selectedColor, setSelectedColor] = useState("#0284c7");
   const [description, setDescription] = useState("");
 
-  // Cargar etiquetas iniciales y escuchar cambios
+  // Cargar etiquetas iniciales sincronizadas con backend y escuchar cambios
   useEffect(() => {
     setTags(loadTagsFromStorage());
+    void tagsGateway.list().then((loaded) => setTags(loaded));
 
     const handleUpdate = (e: Event) => {
       const custom = e as CustomEvent<TagItem[]>;
       if (custom.detail) {
         setTags(custom.detail);
       } else {
-        setTags(loadTagsFromStorage());
+        void tagsGateway.list().then((loaded) => setTags(loaded));
       }
     };
 
@@ -61,7 +84,7 @@ export function TagsManagementView() {
   const openCreateModal = () => {
     setEditingTag(null);
     setTagName("");
-    setSelectedColor("#ffffff4d");
+    setSelectedColor("#0284c7");
     setDescription("");
     setModalOpen(true);
   };
@@ -69,7 +92,7 @@ export function TagsManagementView() {
   const openEditModal = (tag: TagItem) => {
     setEditingTag(tag);
     setTagName(tag.name);
-    setSelectedColor(tag.color || "#ffffff4d");
+    setSelectedColor(resolveTagHex(tag.color));
     setDescription(tag.description || "");
     setModalOpen(true);
   };
@@ -83,17 +106,33 @@ export function TagsManagementView() {
     }
 
     if (editingTag) {
-      const updated = updateTagInStorage(editingTag.id, {
+      const targetId = editingTag.id;
+      const cleanDesc = description.trim() || undefined;
+      const optimistic = updateTagInStorage(targetId, {
         name: cleanName,
         color: selectedColor,
-        description: description.trim() || undefined,
+        description: cleanDesc,
       });
-      setTags(updated);
+      setTags(optimistic);
       toast.success(`Etiqueta "${cleanName.toUpperCase()}" actualizada`);
+      void tagsGateway
+        .update(targetId, {
+          name: cleanName,
+          color: selectedColor,
+          description: cleanDesc,
+        })
+        .then((synced) => setTags(synced));
     } else {
-      const updated = createTagInStorage(cleanName, selectedColor, description);
-      setTags(updated);
+      const optimistic = createTagInStorage(cleanName, selectedColor, description);
+      setTags(optimistic);
       toast.success(`Etiqueta "${cleanName.toUpperCase()}" creada con éxito`);
+      void tagsGateway
+        .create({
+          name: cleanName,
+          color: selectedColor,
+          description,
+        })
+        .then((synced) => setTags(synced));
     }
 
     setModalOpen(false);
@@ -108,10 +147,12 @@ export function TagsManagementView() {
 
   const handlePerformDelete = () => {
     if (!tagToDelete) return;
-    const updated = deleteTagFromStorage(tagToDelete.id);
-    setTags(updated);
-    toast.success(`Etiqueta "${tagToDelete.name}" eliminada`);
+    const target = tagToDelete;
+    const optimistic = deleteTagFromStorage(target.id);
+    setTags(optimistic);
+    toast.success(`Etiqueta "${target.name}" eliminada`);
     setTagToDelete(null);
+    void tagsGateway.delete(target.id).then((synced) => setTags(synced));
   };
 
   const filteredTags = useMemo(() => {

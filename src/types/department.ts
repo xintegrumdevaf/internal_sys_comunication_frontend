@@ -18,6 +18,9 @@ export interface Department {
   description?: string | null; // Nuevo campo explicativo
   visibility: "shared" | "restricted";
   active: boolean;
+  maxConcurrentCases?: number; // Cupo máximo de casos activos en simultáneo por agente (default: 6)
+  fallbackDepartmentId?: string | null; // Departamento de respaldo si no hay asesores conectados
+  aiWaitingRescueMinutes?: number | null; // Minutos de espera en IA antes de derivar automáticamente (null = global)
   cases?: DepartmentCase[]; // Lista de casos/solicitudes que atiende
   createdAt?: string;
 }
@@ -27,6 +30,9 @@ export interface CreateDepartmentPayload {
   slug: string;
   description?: string;
   visibility?: "shared" | "restricted";
+  maxConcurrentCases?: number;
+  fallbackDepartmentId?: string | null;
+  aiWaitingRescueMinutes?: number | null;
   cases?: Array<{
     label: string;
     description: string;
@@ -40,6 +46,9 @@ export interface UpdateDepartmentPayload {
   slug?: string;
   description?: string;
   visibility?: "shared" | "restricted";
+  maxConcurrentCases?: number;
+  fallbackDepartmentId?: string | null;
+  aiWaitingRescueMinutes?: number | null;
   active?: boolean;
   cases?: Array<{
     id?: string;

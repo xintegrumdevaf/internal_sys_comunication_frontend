@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Outlet,
   Link,
@@ -7,7 +7,7 @@ import {
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeProvider } from "@/shared/theme/theme-provider";
 
@@ -39,6 +39,10 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
   console.error(error);
   const router = useRouter();
 
+  const isDynamicImportError =
+    error?.message?.includes("Failed to fetch dynamically imported module") ||
+    error?.message?.includes("dynamically imported module");
+
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
@@ -46,7 +50,9 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
           Esta página no cargó
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Algo salió mal. Puedes reintentar o volver al inicio.
+          {isDynamicImportError
+            ? "Se detectaron cambios en el código o una versión nueva del bundle. Recarga la página para obtener la versión más reciente."
+            : "Algo salió mal. Puedes reintentar o volver al inicio."}
         </p>
         {error && (
           <div className="mt-4 p-3 bg-destructive/15 border border-destructive/30 text-destructive text-xs text-left rounded-lg font-mono overflow-auto max-h-60 select-text">
@@ -61,12 +67,16 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
             onClick={() => {
-              router.invalidate();
-              reset();
+              if (isDynamicImportError) {
+                window.location.reload();
+              } else {
+                router.invalidate();
+                reset();
+              }
             }}
-            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 cursor-pointer"
           >
-            Reintentar
+            {isDynamicImportError ? "Recargar página" : "Reintentar"}
           </button>
           <a
             href="/"
@@ -127,7 +137,7 @@ function RootShell({ children }: { children: ReactNode }) {
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem('goticket_theme')||localStorage.getItem('netops_theme')||'system';var d=window.matchMedia('(prefers-color-scheme: dark)').matches;if(t==='dark'||(t==='system'&&d)){document.documentElement.classList.add('dark');}else{document.documentElement.classList.remove('dark');}}catch(e){}})();`,
+            __html: `(function(){try{var p=new URLSearchParams(window.location.search).get('theme');var t=(p==='dark'||p==='light')?p:(localStorage.getItem('goticket_theme')||localStorage.getItem('netops_theme')||'system');var d=window.matchMedia('(prefers-color-scheme: dark)').matches;if(t==='dark'||(t==='system'&&d)){document.documentElement.classList.add('dark');document.documentElement.classList.remove('light');}else{document.documentElement.classList.remove('dark');document.documentElement.classList.add('light');}}catch(e){}})();`,
           }}
         />
         <HeadContent />
@@ -147,7 +157,7 @@ function RootComponent() {
     <ThemeProvider defaultTheme="system" storageKey="goticket_theme">
       <QueryClientProvider client={queryClient}>
         <Outlet />
-        <Toaster richColors position="top-right" />
+        <Toaster closeButton />
       </QueryClientProvider>
     </ThemeProvider>
   );

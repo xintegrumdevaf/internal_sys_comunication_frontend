@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useCallback } from "react";
 import { Inbox } from "lucide-react";
 import { AppShell } from "@/app/shell/AppShell";
 import { OperationalInbox, type InboxTab } from "@/modules/conversations/ui/OperationalInbox";
@@ -7,9 +8,11 @@ import type { ConversationStatus } from "@/modules/conversations/domain/conversa
 type BandejaSearch = {
   conversationId?: string;
   departmentId?: string;
+  agentId?: string;
   status?: ConversationStatus;
   tab?: InboxTab;
   filter?: "unassigned" | "unattended";
+  search?: string;
 };
 
 const VALID_TABS: readonly InboxTab[] = [
@@ -43,24 +46,64 @@ export const Route = createFileRoute("/bandeja")({
         typeof search.departmentId === "string" && search.departmentId.length > 0
           ? search.departmentId
           : undefined,
+      agentId:
+        typeof search.agentId === "string" && search.agentId.length > 0
+          ? search.agentId
+          : undefined,
       status: typeof search.status === "string" ? (search.status as ConversationStatus) : undefined,
       tab: resolvedTab,
       filter: rawFilter === "unassigned" || rawFilter === "unattended" ? rawFilter : undefined,
+      search:
+        typeof search.search === "string" && search.search.trim().length > 0
+          ? search.search.trim()
+          : undefined,
     };
   },
   component: BandejaPage,
 });
 
 function BandejaPage() {
-  const { conversationId, departmentId, status, tab } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const { conversationId, departmentId, agentId, status, tab, search } = Route.useSearch();
   const initialTab: InboxTab = tab ?? (status as InboxTab) ?? "open";
+
+  const handleClearInitialConversation = useCallback(() => {
+    if (!conversationId) return;
+    void navigate({
+      search: (prev) => ({
+        ...prev,
+        conversationId: undefined,
+      }),
+      replace: true,
+    });
+  }, [conversationId, navigate]);
+
+  const handleFilterChange = useCallback(
+    (filters: { departmentId?: string; agentId?: string; tab?: InboxTab; search?: string }) => {
+      void navigate({
+        search: (prev) => ({
+          ...prev,
+          departmentId: filters.departmentId || undefined,
+          agentId: filters.agentId || undefined,
+          tab: filters.tab,
+          search: filters.search?.trim() || undefined,
+        }),
+        replace: true,
+      });
+    },
+    [navigate],
+  );
 
   return (
     <AppShell title="Bandeja de conversaciones" icon={Inbox}>
       <OperationalInbox
         initialDepartmentId={departmentId}
+        initialAgentId={agentId}
         initialConversationId={conversationId}
         initialTab={initialTab}
+        initialSearch={search}
+        onClearInitialConversation={handleClearInitialConversation}
+        onFilterChange={handleFilterChange}
       />
     </AppShell>
   );

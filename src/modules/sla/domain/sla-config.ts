@@ -21,8 +21,9 @@ export const DEFAULT_SLA_CONFIG: SlaConfigDto = {
 export type ConversationSlaStatus = {
   isWaitingForResponse: boolean;
   minutesWaiting: number;
-  status: "ok" | "warning" | "breached";
+  status: "ok" | "warning" | "breached" | "paused";
   isBreached: boolean;
+  isPaused: boolean;
   thresholdMinutes: number;
   formattedShort: string;
   formattedFull: string;
@@ -88,7 +89,12 @@ export function formatSlaWaitTime(minutes: number, format: "short" | "full" = "s
 export function calculateConversationSla(
   conversation: Pick<
     ConversationDto,
-    "status" | "lastActivityAt" | "lastMessagePreview" | "activeCase"
+    | "status"
+    | "lastActivityAt"
+    | "lastMessagePreview"
+    | "activeCase"
+    | "lastCustomerMessageAt"
+    | "lastAgentMessageAt"
   >,
   config: SlaConfigDto = DEFAULT_SLA_CONFIG,
 ): ConversationSlaStatus {
@@ -97,6 +103,7 @@ export function calculateConversationSla(
     minutesWaiting: 0,
     status: "ok",
     isBreached: false,
+    isPaused: false,
     thresholdMinutes: threshold,
     formattedShort: "0m",
     formattedFull: "0 minutos",
@@ -112,39 +119,95 @@ export function calculateConversationSla(
     return defaultZeroStatus(config.responseThresholdMinutes);
   }
 
+  // Si la conversación está en espera, o el caso está en espera / pausado / agendado en el futuro,
+  // el SLA se pausa operativamente (estándar ITIL Service Desk: no corre tiempo de respuesta contra el asesor).
+  const isFutureScheduled = Boolean(
+    conversation.activeCase?.scheduledAt &&
+    new Date(conversation.activeCase.scheduledAt).getTime() > Date.now(),
+  );
+  const isPaused =
+    conversation.status === "pending" ||
+    conversation.activeCase?.status === "WAITING_USER" ||
+    conversation.activeCase?.status === "PAUSED" ||
+    isFutureScheduled;
+
+  if (isPaused) {
+    return {
+      isWaitingForResponse: false,
+      minutesWaiting: 0,
+      status: "paused",
+      isBreached: false,
+      isPaused: true,
+      thresholdMinutes: config.responseThresholdMinutes,
+      formattedShort: "En espera",
+      formattedFull: "SLA pausado (en espera)",
+    };
+  }
+
   const lastPreview = conversation.lastMessagePreview;
 
-  // Si el último mensaje registrado fue enviado por un agente humano, el asesor ya respondió a tiempo
+  // Si el último mensaje registrado fue enviado por un agente humano (o campaña), ya se respondió
   const isRespondedByHumanAgent = lastPreview?.author === "agent";
   if (isRespondedByHumanAgent) {
     return defaultZeroStatus(config.responseThresholdMinutes);
   }
 
-  // La conversación requiere respuesta si:
-  // 1. El último mensaje fue del cliente (inbound/customer), O
-  // 2. La conversación está en atención humana (HUMAN_ACTIVE / asignada a un asesor) y el asesor no ha respondido
-  // (un mensaje automático del bot de la IA no cuenta como respuesta del asesor humano).
   const isHumanHandled =
     conversation.activeCase?.status === "HUMAN_ACTIVE" ||
     conversation.activeCase?.automationEnabled === false ||
     Boolean(conversation.activeCase?.assignedAgentId);
 
-  const isLastFromCustomer =
-    Boolean(lastPreview) &&
-    (lastPreview?.author === "customer" || lastPreview?.direction === "inbound");
+  const hasExplicitTimestamps =
+    conversation.lastCustomerMessageAt !== undefined ||
+    conversation.lastAgentMessageAt !== undefined;
 
-  const isWaitingForResponse = isLastFromCustomer || (isHumanHandled && !isRespondedByHumanAgent);
+  let referenceTimeMs: number | null = null;
 
-  if (!isWaitingForResponse) {
-    return defaultZeroStatus(config.responseThresholdMinutes);
+  if (hasExplicitTimestamps) {
+    const customerMs = conversation.lastCustomerMessageAt
+      ? new Date(conversation.lastCustomerMessageAt).getTime()
+      : null;
+    const agentMs = conversation.lastAgentMessageAt
+      ? new Date(conversation.lastAgentMessageAt).getTime()
+      : null;
+
+    // Si existe una respuesta de agente/campaña posterior o igual al último mensaje del cliente
+    // (aunque después haya eventos del sistema como transferencias), no hay deuda de respuesta.
+    if (agentMs !== null && (customerMs === null || agentMs >= customerMs)) {
+      return defaultZeroStatus(config.responseThresholdMinutes);
+    }
+
+    // Si nunca hubo mensaje entrante del cliente (ej. chat iniciado solo por campaña), no hay espera.
+    if (customerMs === null) {
+      return defaultZeroStatus(config.responseThresholdMinutes);
+    }
+
+    const isLastFromCustomer =
+      Boolean(lastPreview) &&
+      (lastPreview?.author === "customer" || lastPreview?.direction === "inbound");
+
+    if (!isLastFromCustomer && !isHumanHandled) {
+      return defaultZeroStatus(config.responseThresholdMinutes);
+    }
+
+    referenceTimeMs = customerMs;
+  } else {
+    // Fallback cuando el DTO no incluye timestamps granulares (ej. pruebas unitarias simples)
+    const isLastFromCustomer =
+      Boolean(lastPreview) &&
+      (lastPreview?.author === "customer" || lastPreview?.direction === "inbound");
+
+    const isWaitingForResponse = isLastFromCustomer || (isHumanHandled && !isRespondedByHumanAgent);
+
+    if (!isWaitingForResponse) {
+      return defaultZeroStatus(config.responseThresholdMinutes);
+    }
+
+    referenceTimeMs = new Date(lastPreview?.createdAt || conversation.lastActivityAt).getTime();
   }
 
-  // Calcular minutos transcurridos desde la última actividad / mensaje del cliente
-  const lastActivityTime = new Date(
-    lastPreview?.createdAt || conversation.lastActivityAt,
-  ).getTime();
   const now = Date.now();
-  const diffMs = Math.max(0, now - lastActivityTime);
+  const diffMs = Math.max(0, now - referenceTimeMs);
   const minutesWaiting = Math.floor(diffMs / 60000);
 
   const threshold = config.responseThresholdMinutes || 5;
@@ -158,6 +221,7 @@ export function calculateConversationSla(
     minutesWaiting,
     status: isBreached ? "breached" : isWarning ? "warning" : "ok",
     isBreached,
+    isPaused: false,
     thresholdMinutes: threshold,
     formattedShort: formatSlaWaitTime(minutesWaiting, "short"),
     formattedFull: formatSlaWaitTime(minutesWaiting, "full"),

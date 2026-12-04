@@ -132,12 +132,25 @@
   }
 }
 
+@keyframes shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
 @utility animate-fade-up {
   animation: fadeUp 0.35s var(--ease-out-expo) both;
 }
 
 @utility animate-fade-in {
   animation: fadeIn 0.25s var(--ease-out-expo) both;
+}
+
+@utility animate-shimmer {
+  animation: shimmer 1.8s infinite ease-in-out;
 }
 
 @layer base {
@@ -185,4 +198,15 @@
   .dark ::-webkit-scrollbar-thumb:hover {
     background: hsl(202 11% 57% / 0.4);
   }
+}
+
+[data-sonner-toast] {
+  width: 100%;
+}
+
+[data-sonner-toast][data-visible="false"],
+[data-sonner-toast][data-expanded="false"][data-front="false"] {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
 }

@@ -1,12 +1,21 @@
 export type AuditCategory = "security" | "operational" | "data_change" | "system";
 export type AuditActorType = "agent" | "system" | "customer" | "external_api";
 
+export interface AuditDetailItem {
+  label: string;
+  value: string;
+  technicalId?: string;
+}
+
 export interface AuditEvent {
   id: string;
   action: string;
   category: AuditCategory;
   resourceType: string;
   resourceId: string;
+  resourceLabel?: string | null;
+  summary?: string;
+  details?: AuditDetailItem[];
   actor: {
     id: string | null;
     name: string;
@@ -49,4 +58,59 @@ export interface AuditFilterParams {
   search?: string;
   limit?: number;
   cursor?: string;
+}
+
+export type SessionLogoutReason =
+  "manual" | "tab_closed" | "inactivity_timeout" | "superseded" | "forced";
+
+export interface AgentSessionItem {
+  id: string;
+  agent: {
+    id: string;
+    name: string;
+    email: string | null;
+    role: string | null;
+  };
+  department: {
+    id: string;
+    name: string;
+  } | null;
+  status: "active" | "closed";
+  loggedInAt: string;
+  lastActivityAt: string;
+  loggedOutAt: string | null;
+  logoutReason: SessionLogoutReason | null;
+  durationSeconds: number;
+  ipAddress: string | null;
+  userAgent: string | null;
+}
+
+export interface AgentSessionStats {
+  activeCount: number;
+  closedCount: number;
+  inactivityExpiredCount: number;
+  avgDurationSeconds: number;
+}
+
+export interface AuditSessionsFilterParams {
+  departmentId?: string;
+  agentId?: string;
+  status?: "active" | "closed";
+  from?: string;
+  to?: string;
+  search?: string;
+  limit?: number;
+  cursor?: string;
+}
+
+export type AuditViewTab = "events" | "sessions";
+
+export interface AuditUrlSearchParams {
+  tab?: AuditViewTab;
+  search?: string;
+  category?: AuditCategory;
+  sessionStatus?: "active" | "closed";
+  departmentId?: string;
+  from?: string;
+  to?: string;
 }

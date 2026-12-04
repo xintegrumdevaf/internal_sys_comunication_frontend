@@ -40,10 +40,10 @@ src/
 │   │   └── ui/                    UsersDirectoryPanel.tsx, DepartmentsDirectoryPanel.tsx
 │   │
 │   ├── conversations/
-│   │   ├── domain/                conversation.ts
+│   │   ├── domain/                conversation.ts, outbound-media.ts, customer-service-window.ts
 │   │   ├── application/           use-operational-inbox.ts
 │   │   ├── infrastructure/        conversation.gateway.ts
-│   │   └── ui/                    OperationalInbox.tsx, MessageMediaBody.tsx, ZernioSyncControl.tsx
+│   │   └── ui/                    OperationalInbox.tsx, MessageMediaBody.tsx, LinkifiedText.tsx, delivery-error.ts, WhatsAppAudioPlayer.tsx, ZernioSyncControl.tsx
 
 │   │
 │   ├── cases/
@@ -89,26 +89,50 @@ src/
 │   │   ├── infrastructure/        quality.gateway.ts
 │   │   └── ui/                    QualityBoard.tsx, QualityReviewDetail.tsx, CordialityBadge.tsx
 │   │
-│   └── internal-chat/             chat interno persistente con SSE y tarjetas de calidad
-│       ├── domain/                internal-chat.ts, mention-parser.ts, deep-link.ts
-│       ├── application/           use-internal-chat.ts, build-mention-targets.ts
-│       ├── infrastructure/        internal-chat.store.ts
-│       └── ui/                    InternalChatShell.tsx, QualityQuoteCard.tsx, MentionsPanel.tsx,
-│                                   MentionPicker.tsx, MessageBodyWithMentions.tsx, InboxInternalNoteComposer.tsx
+│   ├── internal-chat/             chat interno persistente con SSE y tarjetas de calidad
+│   │   ├── domain/                internal-chat.ts, mention-parser.ts, deep-link.ts
+│   │   ├── application/           use-internal-chat.ts, build-mention-targets.ts
+│   │   ├── infrastructure/        internal-chat.store.ts
+│   │   └── ui/                    InternalChatShell.tsx, QualityQuoteCard.tsx, MentionsPanel.tsx,
+│   │                               MentionPicker.tsx, MessageBodyWithMentions.tsx, InboxInternalNoteComposer.tsx
+│   │
+│   └── settings/                  configuración del sistema (canales, IA, red, cobertura y Telegram Ops)
+│       ├── domain/                settings.types.ts, telegram-settings.defaults.ts
+│       ├── application/           use-telegram-settings.ts
+│       ├── infrastructure/        settings.api.ts, coverage.api.ts
+│       ├── pages/                 SettingsPage.tsx
+│       └── ui/                    SettingsView.tsx, AISettingsCard.tsx, CoverageSettingsCard.tsx,
+│                                   NetworkSettingsCard.tsx, WhatsAppChannelsCard.tsx, ZernioSyncCard.tsx,
+│                                   TelegramSettingsCard.tsx,
+│                                   telegram/ (TelegramCardHeader, TelegramOnboardingGuide,
+│                                   TelegramCredentialsSection, TelegramTopicsSection, TelegramDigestSection,
+│                                   TelegramSentinelRulesSection, TelegramCopilotWebhookSection, TelegramSaveFooter)
+│   ── Otros módulos de negocio activos bajo `src/modules/` (misma estructura hexagonal):
+│      analytics, campaigns, customers, knowledge-base, prompts, quick-replies, sla, tags
 │
 ├── routes/                        ← TanStack Start (file-based routing, URLs en español, siempre delgadas)
 │   ├── __root.tsx
 │   ├── index.tsx                  → DashboardOverview
 │   ├── login.tsx                  → selector de perfil real
+│   ├── analytics.tsx              → AnalyticsDashboard
+│   ├── dashboard-gerencial.tsx    → vista gerencial de métricas
 │   ├── bandeja.tsx                → OperationalInbox
 │   ├── escalaciones.tsx           → EscalationsBoard
 │   ├── asignaciones.tsx           → AssignmentBoard
 │   ├── calidad.tsx                → QualityBoard / detalle (manager|admin)
+│   ├── campanas.tsx               → CampaignsManagementView (/api/campaigns)
+│   ├── contactos.tsx              → ContactsManagementView
+│   ├── departamentos.tsx          → DepartmentsDirectoryPanel
+│   ├── etiquetas.tsx              → TagsManagementView
+│   ├── plantillas.tsx             → MessageTemplatesView
+│   ├── prompts.tsx / admin.prompts.tsx → PromptsView / administración de prompts IA
+│   ├── respuestas-rapidas.tsx     → QuickRepliesManagementView
+│   ├── conocimiento.tsx           → KnowledgeBaseView (RAG)
 │   ├── usuarios.tsx               → UsersDirectoryPanel
 │   ├── auditoria.tsx              → AuditLogView
 │   ├── flujos.tsx                 → N8nWorkflowCatalog
 │   ├── chat-interno.tsx           → InternalChatShell
-│   └── campanas.tsx               → fuera de alcance del backend (maqueta desconectada, marcada)
+│   └── configuracion.tsx          → SettingsPage / SettingsView
 │
 ├── hooks/
 │   └── use-mobile.tsx              ← utilidad de UI genérica (no es de un módulo)

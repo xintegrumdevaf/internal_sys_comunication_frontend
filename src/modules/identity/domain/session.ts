@@ -1,7 +1,7 @@
-import type { AgentDto, AgentRole } from "./agent";
+import type { AgentAvailabilityStatus, AgentDto, AgentRole } from "./agent";
 import type { DepartmentDto } from "./department";
 
-export type { AgentRole };
+export type { AgentAvailabilityStatus, AgentRole };
 
 /**
  * Sesion activa en este navegador - id = AgentDto.id real del backend, sin capa
@@ -22,6 +22,8 @@ export type SessionUser = {
   departmentSlug: string | null;
   departmentName: string | null;
   roleLabel: string;
+  /** Estado de presencia real en plataforma (available / paused / offline). */
+  availabilityStatus?: AgentAvailabilityStatus;
   /** Opt-in al pool de auto-asignación de su área principal. */
   autoAssignEnabled: boolean;
   /** Requiere cambio obligatorio de contraseña (primer login). */
@@ -79,6 +81,8 @@ export function toSessionUser(agent: AgentDto, departments: DepartmentDto[]): Se
     departmentSlug: department?.slug ?? null,
     departmentName: department?.name ?? null,
     roleLabel: roleLabel(agent.role, department?.name ?? null),
+    availabilityStatus:
+      agent.availabilityStatus ?? (agent.autoAssignEnabled ? "available" : "offline"),
     autoAssignEnabled: Boolean(agent.autoAssignEnabled),
     mustChangePassword: Boolean(agent.mustChangePassword),
     landing: agent.role === "agent" ? "/bandeja" : "/",

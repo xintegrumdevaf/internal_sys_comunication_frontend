@@ -163,6 +163,8 @@ describe("DepartmentsDirectoryPanel", () => {
         slug: "retenciones",
         description: "Área para evitar cancelaciones",
         visibility: "shared",
+        maxConcurrentCases: 6,
+        aiWaitingRescueMinutes: 15,
         cases: [
           {
             id: undefined,

@@ -21,7 +21,7 @@ export type CaseStatus =
  * transfiere — mostrar el botón "Cancelar" ahí solo confundiría (el backend
  * lo rechazaría con un error de negocio).
  */
-export const CANCELLABLE_STATUSES: CaseStatus[] = ["ACTIVE", "PAUSED", "WAITING_USER"];
+export const CANCELLABLE_STATUSES: CaseStatus[] = ["NEW", "ACTIVE", "PAUSED", "WAITING_USER"];
 
 /**
  * Telemetria real de la ONU (mikrotik_api → TechnicalDataResponseDTO,
@@ -249,12 +249,20 @@ export type GeneralInquiryContext = {
   retrieved?: { found: boolean; answer?: string; sources?: string[] };
 };
 
-export type CaseContext =
+export type CaseContext = (
   | { workflowType: "SUPPORT_INTERNET"; data: SupportInternetContext }
   | { workflowType: "BILLING_BALANCE"; data: BillingBalanceContext }
   | { workflowType: "SALES_PACKAGES"; data: SalesPackagesContext }
   | { workflowType: "GENERAL_INQUIRY"; data: GeneralInquiryContext }
-  | { workflowType: string; data: Record<string, unknown> }; // fallback: workflows futuros/UNCLASSIFIED
+  | { workflowType: string; data: Record<string, unknown> }
+) & {
+  closedByAgentName?: string;
+  closedByAgentId?: string;
+  closeReason?: string;
+  closedAt?: string;
+  resolutionNote?: string;
+  [key: string]: unknown;
+};
 
 export type CaseScheduleTag = "AGENDADO" | "POSPUESTO" | "MONITOREO" | (string & {});
 

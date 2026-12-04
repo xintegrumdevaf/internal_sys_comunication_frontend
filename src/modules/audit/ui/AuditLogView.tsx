@@ -1,27 +1,30 @@
 import {
-  Lock,
-  KeyRound,
   ShieldCheck,
   Search,
   RefreshCcw,
   ChevronDown,
   ChevronUp,
-  Layers,
-  Database,
   Globe,
-  Terminal,
   Activity,
-  Filter,
   User,
-  Bot,
-  Laptop,
+  Users,
+  X,
 } from "lucide-react";
-import { useEffect, useState, useMemo } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { StatCard } from "@/app/shell/AppShell";
-import { StateDiffViewer } from "@/modules/audit/ui/StateDiffViewer";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { AuditEventDetailPanel } from "@/modules/audit/ui/AuditEventDetailPanel";
+import { AuditSessionsTab } from "@/modules/audit/ui/AuditSessionsTab";
 import { auditApi } from "@/services/auditApi";
-import type { AuditEvent, AuditStats, AuditCategory, AuditFilterParams } from "@/types/audit";
-import { auditActionLabel, auditCategoryLabel } from "@/modules/audit/domain/audit-event";
+import type {
+  AuditEvent,
+  AuditStats,
+  AuditCategory,
+  AuditFilterParams,
+  AuditUrlSearchParams,
+  AuditViewTab,
+} from "@/types/audit";
+import { auditActionLabel, resolveAuditDateRange } from "@/modules/audit/domain/audit-event";
 import { useDepartmentsQuery } from "@/modules/identity/application/use-session";
 import { relativeTime } from "@/shared/datetime";
 import { toast } from "sonner";
@@ -49,8 +52,16 @@ const categoryStyles: Record<AuditCategory, { badge: string; dot: string; label:
   },
 };
 
-export function AuditLogView() {
+type AuditLogViewProps = {
+  searchParams?: AuditUrlSearchParams;
+  onSearchChange?: (patch: Partial<AuditUrlSearchParams>) => void;
+};
+
+export function AuditLogView({ searchParams, onSearchChange }: AuditLogViewProps = {}) {
   const { data: departments = [] } = useDepartmentsQuery();
+
+  const [localTab, setLocalTab] = useState<AuditViewTab>(searchParams?.tab ?? "events");
+  const activeTab: AuditViewTab = searchParams?.tab ?? localTab;
 
   const [events, setEvents] = useState<AuditEvent[]>([]);
   const [stats, setStats] = useState<AuditStats | null>(null);
@@ -59,47 +70,89 @@ export function AuditLogView() {
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [expandedRowId, setExpandedRowId] = useState<string | null>(null);
 
-  // Filtros
-  const [search, setSearch] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState<AuditCategory | "ALL">("ALL");
-  const [selectedDepartment, setSelectedDepartment] = useState("");
-  const [fromDate, setFromDate] = useState("");
-  const [toDate, setToDate] = useState("");
+  // Filtros (hidratados desde query params para sobrevivir recargas)
+  const [search, setSearch] = useState(searchParams?.search ?? "");
+  const [selectedCategory, setSelectedCategory] = useState<AuditCategory | "ALL">(
+    searchParams?.category ?? "ALL",
+  );
+  const [selectedDepartment, setSelectedDepartment] = useState(searchParams?.departmentId ?? "");
+  const [fromDate, setFromDate] = useState(searchParams?.from ?? "");
+  const [toDate, setToDate] = useState(searchParams?.to ?? "");
 
-  const fetchEvents = async (cursor?: string, append = false) => {
+  const handleTabChange = (value: string) => {
+    const nextTab: AuditViewTab = value === "sessions" ? "sessions" : "events";
+    setLocalTab(nextTab);
+    onSearchChange?.({ tab: nextTab });
+  };
+
+  const handleCategoryChange = (value: AuditCategory | "ALL") => {
+    setSelectedCategory(value);
+    onSearchChange?.({ category: value === "ALL" ? undefined : value });
+  };
+
+  const handleDepartmentChange = (value: string) => {
+    setSelectedDepartment(value);
+    onSearchChange?.({ departmentId: value || undefined });
+  };
+
+  const fetchEvents = async (
+    cursor?: string,
+    append = false,
+    dateOverrides?: { from?: string; to?: string },
+  ) => {
     try {
       if (append) setLoadingMore(true);
       else setLoading(true);
 
+      const activeFrom = dateOverrides?.from !== undefined ? dateOverrides.from : fromDate;
+      const activeTo = dateOverrides?.to !== undefined ? dateOverrides.to : toDate;
+
+      if (activeFrom && activeTo && activeFrom > activeTo) {
+        toast.error("La fecha 'Desde' no puede ser posterior a 'Hasta'");
+        setLoading(false);
+        setLoadingMore(false);
+        return;
+      }
+
+      const { from: resolvedFrom, to: resolvedTo } = resolveAuditDateRange(activeFrom, activeTo);
+
       const params: AuditFilterParams = {
         category: selectedCategory === "ALL" ? undefined : selectedCategory,
         departmentId: selectedDepartment || undefined,
-        from: fromDate || undefined,
-        to: toDate || undefined,
+        from: resolvedFrom,
+        to: resolvedTo,
         search: search.trim() || undefined,
         limit: 30,
         cursor: cursor || undefined,
       };
 
-      const [eventsRes, statsRes] = await Promise.all([
+      const [eventsSettled, statsSettled] = await Promise.allSettled([
         auditApi.listEvents(params),
         !append
           ? auditApi.getStats({
-              from: fromDate || undefined,
-              to: toDate || undefined,
+              from: resolvedFrom,
+              to: resolvedTo,
               departmentId: selectedDepartment || undefined,
             })
           : Promise.resolve(null),
       ]);
 
-      if (append) {
-        setEvents((prev) => [...prev, ...eventsRes.data]);
+      if (eventsSettled.status === "fulfilled") {
+        const eventsRes = eventsSettled.value;
+        if (append) {
+          setEvents((prev) => [...prev, ...eventsRes.data]);
+        } else {
+          setEvents(eventsRes.data);
+        }
+        setNextCursor(eventsRes.nextCursor);
       } else {
-        setEvents(eventsRes.data);
+        const err = eventsSettled.reason;
+        toast.error(err instanceof Error ? err.message : "Error al cargar eventos de auditoría");
       }
 
-      setNextCursor(eventsRes.nextCursor);
-      if (statsRes) setStats(statsRes);
+      if (statsSettled.status === "fulfilled" && statsSettled.value) {
+        setStats(statsSettled.value);
+      }
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Error al cargar auditoría");
     } finally {
@@ -109,13 +162,30 @@ export function AuditLogView() {
   };
 
   useEffect(() => {
+    if (activeTab !== "events") return;
     void fetchEvents();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedCategory, selectedDepartment, fromDate, toDate]);
+  }, [activeTab, selectedCategory, selectedDepartment]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (fromDate && toDate && fromDate > toDate) {
+      toast.error("La fecha 'Desde' no puede ser posterior a 'Hasta'");
+      return;
+    }
+    onSearchChange?.({
+      search: search.trim() || undefined,
+      from: fromDate || undefined,
+      to: toDate || undefined,
+    });
     void fetchEvents();
+  };
+
+  const handleClearDates = () => {
+    setFromDate("");
+    setToDate("");
+    onSearchChange?.({ from: undefined, to: undefined });
+    void fetchEvents(undefined, false, { from: "", to: "" });
   };
 
   const handleLoadMore = () => {
@@ -143,344 +213,354 @@ export function AuditLogView() {
         </div>
       </div>
 
-      {/* KPI Stats */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard
-          label="Total Eventos"
-          value={stats ? String(stats.totalEvents) : String(events.length)}
-          hint="Registro histórico de actividad"
-        />
-        <StatCard
-          label="Seguridad"
-          value={stats ? String(stats.byCategory?.security ?? 0) : "0"}
-          tone="danger"
-          hint="Inicios de sesión y credenciales"
-        />
-        <StatCard
-          label="Operacionales"
-          value={stats ? String(stats.byCategory?.operational ?? 0) : "0"}
-          tone="success"
-          hint="Atención, transferencias y reclamos"
-        />
-        <StatCard
-          label="Cambios de Datos"
-          value={stats ? String(stats.byCategory?.data_change ?? 0) : "0"}
-          tone="warning"
-          hint="Modificaciones de agentes y áreas"
-        />
-      </section>
+      {/* Tabs Principales de Auditoría */}
+      <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-6">
+        <TabsList className="grid grid-cols-2 max-w-md">
+          <TabsTrigger value="events" className="gap-2">
+            <Activity className="size-4" />
+            Eventos de Auditoría
+          </TabsTrigger>
+          <TabsTrigger value="sessions" className="gap-2">
+            <Users className="size-4" />
+            Sesiones y Conexiones
+          </TabsTrigger>
+        </TabsList>
 
-      {/* Barra de Filtros */}
-      <section className="p-3.5 sm:p-4 rounded-xl border border-border bg-card shadow-xs space-y-3">
-        <form onSubmit={handleSearchSubmit} className="flex flex-wrap items-center gap-3">
-          <div className="relative flex-1 min-w-[240px]">
-            <Search className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar por actor, email, acción o ID de recurso..."
-              className="w-full pl-10 pr-4 py-2 text-xs rounded-lg border border-border bg-background outline-none focus:ring-2 focus:ring-primary/20 font-medium"
+        <TabsContent value="events" className="space-y-6">
+          {/* KPI Stats */}
+          <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <StatCard
+              label="Total Eventos"
+              value={stats ? String(stats.totalEvents) : String(events.length)}
+              hint="Registro histórico de actividad"
             />
-          </div>
-
-          <select
-            value={selectedCategory}
-            onChange={(e) => setSelectedCategory(e.target.value as AuditCategory | "ALL")}
-            className="text-xs px-3 py-2 border border-border rounded-lg bg-background font-medium outline-none focus:ring-2 focus:ring-primary/20"
-          >
-            <option value="ALL">Todas las Categorías</option>
-            <option value="security">Seguridad</option>
-            <option value="operational">Operacional</option>
-            <option value="data_change">Cambio de Datos</option>
-            <option value="system">Sistema</option>
-          </select>
-
-          <select
-            value={selectedDepartment}
-            onChange={(e) => setSelectedDepartment(e.target.value)}
-            className="text-xs px-3 py-2 border border-border rounded-lg bg-background font-medium outline-none focus:ring-2 focus:ring-primary/20"
-          >
-            <option value="">Todas las Áreas</option>
-            {departments.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </select>
-
-          <div className="flex items-center gap-1.5">
-            <span className="text-[10px] font-bold uppercase text-muted-foreground">Desde:</span>
-            <input
-              type="date"
-              value={fromDate}
-              onChange={(e) => setFromDate(e.target.value)}
-              className="text-xs px-2.5 py-1.5 border border-border rounded-lg bg-background outline-none focus:ring-2 focus:ring-primary/20"
+            <StatCard
+              label="Seguridad"
+              value={stats ? String(stats.byCategory?.security ?? 0) : "0"}
+              tone="danger"
+              hint="Inicios de sesión y credenciales"
             />
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <span className="text-[10px] font-bold uppercase text-muted-foreground">Hasta:</span>
-            <input
-              type="date"
-              value={toDate}
-              onChange={(e) => setToDate(e.target.value)}
-              className="text-xs px-2.5 py-1.5 border border-border rounded-lg bg-background outline-none focus:ring-2 focus:ring-primary/20"
+            <StatCard
+              label="Operacionales"
+              value={stats ? String(stats.byCategory?.operational ?? 0) : "0"}
+              tone="success"
+              hint="Atención, transferencias y reclamos"
             />
-          </div>
+            <StatCard
+              label="Cambios de Datos"
+              value={stats ? String(stats.byCategory?.data_change ?? 0) : "0"}
+              tone="warning"
+              hint="Modificaciones de agentes y áreas"
+            />
+          </section>
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="inline-flex items-center justify-center gap-1.5 text-xs px-4 py-2 rounded-lg bg-primary text-primary-foreground font-bold uppercase hover:bg-primary/90 transition-colors shadow-xs"
-          >
-            <RefreshCcw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
-            <span>Filtrar</span>
-          </button>
-        </form>
-      </section>
+          {/* Barra de Filtros */}
+          <section className="p-3.5 sm:p-4 rounded-xl border border-border bg-card shadow-xs space-y-3">
+            <form onSubmit={handleSearchSubmit} className="flex flex-wrap items-center gap-3">
+              <div className="relative flex-1 min-w-[240px]">
+                <Search className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Buscar por actor, email, acción o ID de recurso..."
+                  className="w-full pl-10 pr-4 py-2 text-xs rounded-lg border border-border bg-background outline-none focus:ring-2 focus:ring-primary/20 font-medium"
+                />
+              </div>
 
-      {/* Tabla Forense */}
-      <section className="bg-card border border-border rounded-xl overflow-hidden shadow-xs flex flex-col">
-        <div className="p-4 sm:p-5 border-b border-border bg-background/60 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Activity className="size-4 text-primary" />
-            <h3 className="text-xs font-extrabold uppercase tracking-widest">
-              Eventos de Auditoría ({events.length})
-            </h3>
-          </div>
-          {nextCursor && (
-            <span className="text-[10px] font-semibold text-muted-foreground bg-foreground/5 px-2.5 py-1 rounded-full">
-              Paginación activa
-            </span>
-          )}
-        </div>
+              <select
+                value={selectedCategory}
+                onChange={(e) => handleCategoryChange(e.target.value as AuditCategory | "ALL")}
+                className="text-xs px-3 py-2 border border-border rounded-lg bg-background font-medium outline-none focus:ring-2 focus:ring-primary/20"
+              >
+                <option value="ALL">Todas las Categorías</option>
+                <option value="security">Seguridad</option>
+                <option value="operational">Operacional</option>
+                <option value="data_change">Cambio de Datos</option>
+                <option value="system">Sistema</option>
+              </select>
 
-        <div className="overflow-x-auto flex-1">
-          <table className="w-full text-xs text-left">
-            <thead className="bg-background/80 border-b border-border text-[10px] uppercase tracking-widest text-muted-foreground font-bold">
-              <tr>
-                <th className="px-4 sm:px-6 py-3">Fecha y Hora</th>
-                <th className="px-4 sm:px-6 py-3">Categoría</th>
-                <th className="px-4 sm:px-6 py-3">Acción</th>
-                <th className="px-4 sm:px-6 py-3">Actor</th>
-                <th className="px-4 sm:px-6 py-3">Departamento</th>
-                <th className="px-4 sm:px-6 py-3">Origen / IP</th>
-                <th className="px-4 sm:px-6 py-3 text-right">Detalle</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {events.map((e) => {
-                const isExpanded = expandedRowId === e.id;
-                const catStyle = categoryStyles[e.category] ?? categoryStyles.system;
-                const timestamp = e.occurredAt || e.createdAt;
-                const hasDiff = Boolean(e.beforeState || e.afterState);
-                const hasMeta = e.metadata && Object.keys(e.metadata).length > 0;
+              <select
+                value={selectedDepartment}
+                onChange={(e) => handleDepartmentChange(e.target.value)}
+                className="text-xs px-3 py-2 border border-border rounded-lg bg-background font-medium outline-none focus:ring-2 focus:ring-primary/20"
+              >
+                <option value="">Todas las Áreas</option>
+                {departments.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
 
-                return (
-                  <tr
-                    key={e.id}
-                    className={`transition-colors ${
-                      isExpanded ? "bg-primary/5" : "hover:bg-foreground/5"
-                    }`}
-                  >
-                    <td colSpan={7} className="p-0">
-                      <div
-                        onClick={() => toggleExpand(e.id)}
-                        className="flex flex-wrap items-center justify-between px-4 sm:px-6 py-3.5 cursor-pointer select-none"
-                      >
-                        {/* Fecha */}
-                        <div className="w-36 shrink-0">
-                          <p className="font-mono text-xs font-bold text-foreground">
-                            {timestamp
-                              ? new Date(timestamp).toLocaleTimeString("es-CO", { hour12: false })
-                              : "—"}
-                          </p>
-                          <p className="text-[10px] text-muted-foreground">
-                            {timestamp ? relativeTime(timestamp) : "—"}
-                          </p>
-                        </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] font-bold uppercase text-muted-foreground">
+                  Desde:
+                </span>
+                <input
+                  type="date"
+                  value={fromDate}
+                  onChange={(e) => setFromDate(e.target.value)}
+                  className="text-xs px-2.5 py-1.5 border border-border rounded-lg bg-background outline-none focus:ring-2 focus:ring-primary/20"
+                />
+              </div>
 
-                        {/* Categoría */}
-                        <div className="w-32 shrink-0">
-                          <span
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-bold text-[10px] uppercase ${catStyle.badge}`}
-                          >
-                            <span className={`size-1.5 rounded-full ${catStyle.dot}`} />
-                            {catStyle.label}
-                          </span>
-                        </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] font-bold uppercase text-muted-foreground">
+                  Hasta:
+                </span>
+                <input
+                  type="date"
+                  value={toDate}
+                  onChange={(e) => setToDate(e.target.value)}
+                  className="text-xs px-2.5 py-1.5 border border-border rounded-lg bg-background outline-none focus:ring-2 focus:ring-primary/20"
+                />
+              </div>
 
-                        {/* Acción */}
-                        <div className="w-56 shrink-0 min-w-0 pr-2">
-                          <p className="font-bold text-xs text-foreground truncate">
-                            {auditActionLabel(e.action)}
-                          </p>
-                          <p className="font-mono text-[10px] text-muted-foreground truncate">
-                            {e.action}
-                          </p>
-                        </div>
-
-                        {/* Actor */}
-                        <div className="w-48 shrink-0 min-w-0 pr-2">
-                          <div className="flex items-center gap-2">
-                            <div className="size-6 rounded-full bg-primary/10 text-primary grid place-items-center text-[10px] font-bold shrink-0">
-                              {e.actor?.name ? (
-                                e.actor.name.charAt(0).toUpperCase()
-                              ) : (
-                                <User className="size-3" />
-                              )}
-                            </div>
-                            <div className="min-w-0">
-                              <p className="font-semibold text-xs truncate">
-                                {e.actor?.name || "Sistema"}
-                              </p>
-                              <p className="text-[10px] text-muted-foreground truncate">
-                                {e.actor?.email || e.actor?.type || "system"}
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Departamento */}
-                        <div className="w-32 shrink-0">
-                          <span className="text-[11px] text-muted-foreground truncate block">
-                            {e.department?.name || "Global / N/A"}
-                          </span>
-                        </div>
-
-                        {/* Red / IP */}
-                        <div className="w-36 shrink-0">
-                          <div className="flex items-center gap-1 text-[11px] font-mono text-muted-foreground">
-                            <Globe className="size-3 text-muted-foreground shrink-0" />
-                            <span className="truncate">{e.ipAddress || "Interna / Local"}</span>
-                          </div>
-                        </div>
-
-                        {/* Botón Expansión */}
-                        <div className="shrink-0 flex items-center justify-end">
-                          <button
-                            type="button"
-                            className="p-1.5 rounded-lg border border-border bg-background hover:bg-foreground/5 transition-colors"
-                            aria-label="Ver detalles forenses"
-                          >
-                            {isExpanded ? (
-                              <ChevronUp className="size-4 text-primary" />
-                            ) : (
-                              <ChevronDown className="size-4 text-muted-foreground" />
-                            )}
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Panel Expandido de Detalles Forenses */}
-                      {isExpanded && (
-                        <div className="px-4 sm:px-6 py-4 bg-background/90 border-t border-border space-y-4">
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs font-mono">
-                            <div className="p-3 rounded-lg border border-border bg-card">
-                              <span className="text-[10px] font-bold uppercase text-muted-foreground block mb-1">
-                                Identificadores
-                              </span>
-                              <p className="text-foreground text-[11px]">
-                                Recurso: <span className="font-bold">{e.resourceType}</span> /{" "}
-                                {e.resourceId}
-                              </p>
-                              {e.correlationId && (
-                                <p className="text-muted-foreground text-[10px] mt-1 truncate">
-                                  Correlation: {e.correlationId}
-                                </p>
-                              )}
-                            </div>
-
-                            <div className="p-3 rounded-lg border border-border bg-card">
-                              <span className="text-[10px] font-bold uppercase text-muted-foreground block mb-1">
-                                Trazabilidad de Actor
-                              </span>
-                              <p className="text-foreground text-[11px]">
-                                Rol: <span className="font-bold">{e.actor?.role || "N/A"}</span> (
-                                {e.actor?.type})
-                              </p>
-                              <p className="text-muted-foreground text-[10px] mt-1 truncate">
-                                ID: {e.actor?.id || "N/A"}
-                              </p>
-                            </div>
-
-                            <div className="p-3 rounded-lg border border-border bg-card">
-                              <span className="text-[10px] font-bold uppercase text-muted-foreground block mb-1">
-                                Entorno de Red
-                              </span>
-                              <p className="text-foreground text-[11px] truncate">
-                                IP: {e.ipAddress || "Local / System"}
-                              </p>
-                              <p
-                                className="text-muted-foreground text-[10px] mt-1 truncate"
-                                title={e.userAgent || ""}
-                              >
-                                UA: {e.userAgent || "N/A"}
-                              </p>
-                            </div>
-                          </div>
-
-                          {/* Comparación de Estados (Diffs) */}
-                          {hasDiff && (
-                            <div className="space-y-2">
-                              <div className="flex items-center gap-2">
-                                <Database className="size-3.5 text-primary" />
-                                <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                                  Cambios de Estado (State Diff)
-                                </span>
-                              </div>
-                              <StateDiffViewer before={e.beforeState} after={e.afterState} />
-                            </div>
-                          )}
-
-                          {/* Metadata adicional */}
-                          {hasMeta && (
-                            <div className="space-y-2">
-                              <div className="flex items-center gap-2">
-                                <Terminal className="size-3.5 text-primary" />
-                                <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                                  Metadatos del Evento
-                                </span>
-                              </div>
-                              <pre className="p-3 rounded-xl border border-border bg-slate-950 text-slate-200 text-[11px] font-mono overflow-x-auto max-h-48">
-                                {JSON.stringify(e.metadata, null, 2)}
-                              </pre>
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-
-              {!loading && events.length === 0 && (
-                <tr>
-                  <td colSpan={7} className="px-6 py-12 text-center text-sm text-muted-foreground">
-                    No se encontraron eventos de auditoría con los criterios seleccionados.
-                  </td>
-                </tr>
+              {(fromDate || toDate) && (
+                <button
+                  type="button"
+                  onClick={handleClearDates}
+                  className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg border border-border bg-muted/40 hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                  title="Limpiar fechas"
+                >
+                  <X className="size-3.5" />
+                  <span>Limpiar</span>
+                </button>
               )}
-            </tbody>
-          </table>
-        </div>
 
-        {/* Paginación / Cargar más */}
-        {nextCursor && (
-          <div className="p-4 border-t border-border bg-background/60 flex justify-center">
-            <button
-              type="button"
-              disabled={loadingMore}
-              onClick={handleLoadMore}
-              className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-card border border-border hover:bg-foreground/5 text-xs font-bold uppercase transition-colors disabled:opacity-50 shadow-xs"
-            >
-              {loadingMore ? <RefreshCcw className="size-3.5 animate-spin text-primary" /> : null}
-              <span>Cargar más eventos</span>
-            </button>
-          </div>
-        )}
-      </section>
+              <button
+                type="submit"
+                disabled={loading}
+                className="inline-flex items-center justify-center gap-1.5 text-xs px-4 py-2 rounded-lg bg-primary text-primary-foreground font-bold uppercase hover:bg-primary/90 transition-colors shadow-xs"
+              >
+                <RefreshCcw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
+                <span>Filtrar</span>
+              </button>
+            </form>
+          </section>
+
+          {/* Tabla Forense */}
+          <section className="bg-card border border-border rounded-xl overflow-hidden shadow-xs flex flex-col">
+            <div className="p-4 sm:p-5 border-b border-border bg-background/60 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Activity className="size-4 text-primary" />
+                <h3 className="text-xs font-extrabold uppercase tracking-widest">
+                  Eventos de Auditoría ({events.length})
+                </h3>
+              </div>
+              {nextCursor && (
+                <span className="text-[10px] font-semibold text-muted-foreground bg-foreground/5 px-2.5 py-1 rounded-full">
+                  Paginación activa
+                </span>
+              )}
+            </div>
+
+            <div className="overflow-x-auto flex-1">
+              <table className="w-full text-xs text-left min-w-[960px] border-collapse">
+                <thead className="bg-background/80 border-b border-border text-[10px] uppercase tracking-widest text-muted-foreground font-bold">
+                  <tr>
+                    <th className="px-4 sm:px-6 py-3 whitespace-nowrap w-[150px] min-w-[150px]">
+                      Fecha y Hora
+                    </th>
+                    <th className="px-4 sm:px-6 py-3 whitespace-nowrap w-[130px]">Categoría</th>
+                    <th className="px-4 sm:px-6 py-3 min-w-[220px]">Acción</th>
+                    <th className="px-4 sm:px-6 py-3 min-w-[180px]">Actor</th>
+                    <th className="px-4 sm:px-6 py-3 whitespace-nowrap w-[150px]">Departamento</th>
+                    <th className="px-4 sm:px-6 py-3 whitespace-nowrap w-[140px]">Origen / IP</th>
+                    <th className="px-4 sm:px-6 py-3 text-right w-[80px]">Detalle</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {events.map((e) => {
+                    const isExpanded = expandedRowId === e.id;
+                    const catStyle = categoryStyles[e.category] ?? categoryStyles.system;
+                    const timestamp = e.occurredAt || e.createdAt;
+
+                    return (
+                      <Fragment key={e.id}>
+                        <tr
+                          onClick={() => toggleExpand(e.id)}
+                          className={`cursor-pointer select-none transition-colors ${
+                            isExpanded ? "bg-primary/5" : "hover:bg-foreground/5"
+                          }`}
+                        >
+                          {/* Fecha y Hora */}
+                          <td
+                            className="px-4 sm:px-6 py-3.5 whitespace-nowrap align-middle"
+                            title={
+                              timestamp ? new Date(timestamp).toLocaleString("es-CO") : undefined
+                            }
+                          >
+                            <p className="font-mono text-xs font-bold text-foreground">
+                              {timestamp
+                                ? new Date(timestamp).toLocaleDateString("es-CO", {
+                                    day: "2-digit",
+                                    month: "2-digit",
+                                    year: "numeric",
+                                  })
+                                : "—"}
+                            </p>
+                            <p className="font-mono text-[11px] text-muted-foreground flex items-center gap-1 mt-0.5">
+                              <span>
+                                {timestamp
+                                  ? new Date(timestamp).toLocaleTimeString("es-CO", {
+                                      hour12: false,
+                                    })
+                                  : ""}
+                              </span>
+                              {timestamp && (
+                                <span className="text-[10px] text-muted-foreground/80 font-sans">
+                                  · {relativeTime(timestamp)}
+                                </span>
+                              )}
+                            </p>
+                          </td>
+
+                          {/* Categoría */}
+                          <td className="px-4 sm:px-6 py-3.5 whitespace-nowrap align-middle">
+                            <span
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-bold text-[10px] uppercase ${catStyle.badge}`}
+                            >
+                              <span className={`size-1.5 rounded-full ${catStyle.dot}`} />
+                              {catStyle.label}
+                            </span>
+                          </td>
+
+                          {/* Acción */}
+                          <td className="px-4 sm:px-6 py-3.5 align-middle">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <p className="font-bold text-xs text-foreground">
+                                {auditActionLabel(e.action, e.metadata)}
+                              </p>
+                              {(e.metadata?.switch === "ON" ||
+                                e.action === "AGENT_SHIFT_STARTED") && (
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-black tracking-wide bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 ring-1 ring-emerald-500/30">
+                                  ON
+                                </span>
+                              )}
+                              {(e.metadata?.switch === "OFF" ||
+                                e.action === "AGENT_SHIFT_ENDED") && (
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-black tracking-wide bg-amber-500/15 text-amber-600 dark:text-amber-400 ring-1 ring-amber-500/30">
+                                  OFF
+                                </span>
+                              )}
+                            </div>
+                            {e.summary ? (
+                              <p
+                                className="text-[11px] text-muted-foreground line-clamp-2 mt-0.5 max-w-md"
+                                title={e.summary}
+                              >
+                                {e.summary}
+                              </p>
+                            ) : (
+                              <p className="font-mono text-[10px] text-muted-foreground truncate">
+                                {e.action}
+                              </p>
+                            )}
+                          </td>
+
+                          {/* Actor */}
+                          <td className="px-4 sm:px-6 py-3.5 align-middle">
+                            <div className="flex items-center gap-2">
+                              <div className="size-6 rounded-full bg-primary/10 text-primary grid place-items-center text-[10px] font-bold shrink-0">
+                                {e.actor?.name ? (
+                                  e.actor.name.charAt(0).toUpperCase()
+                                ) : (
+                                  <User className="size-3" />
+                                )}
+                              </div>
+                              <div className="min-w-0">
+                                <p className="font-semibold text-xs truncate">
+                                  {e.actor?.name || "Sistema"}
+                                </p>
+                                <p className="text-[10px] text-muted-foreground truncate">
+                                  {e.actor?.email || e.actor?.type || "system"}
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+
+                          {/* Departamento */}
+                          <td className="px-4 sm:px-6 py-3.5 whitespace-nowrap align-middle">
+                            <span className="text-[11px] text-muted-foreground truncate block">
+                              {e.department?.name || "Global / N/A"}
+                            </span>
+                          </td>
+
+                          {/* Red / IP */}
+                          <td className="px-4 sm:px-6 py-3.5 whitespace-nowrap align-middle">
+                            <div className="flex items-center gap-1 text-[11px] font-mono text-muted-foreground">
+                              <Globe className="size-3 text-muted-foreground shrink-0" />
+                              <span className="truncate">{e.ipAddress || "Interna / Local"}</span>
+                            </div>
+                          </td>
+
+                          {/* Botón Expansión */}
+                          <td className="px-4 sm:px-6 py-3.5 text-right whitespace-nowrap align-middle">
+                            <button
+                              type="button"
+                              className="p-1.5 rounded-lg border border-border bg-background hover:bg-foreground/5 transition-colors inline-flex items-center justify-center cursor-pointer"
+                              aria-label="Ver detalles forenses"
+                            >
+                              {isExpanded ? (
+                                <ChevronUp className="size-4 text-primary" />
+                              ) : (
+                                <ChevronDown className="size-4 text-muted-foreground" />
+                              )}
+                            </button>
+                          </td>
+                        </tr>
+
+                        {/* Panel Expandido de Detalles Forenses */}
+                        {isExpanded && (
+                          <tr className="bg-background/90 border-t border-border">
+                            <td colSpan={7} className="px-4 sm:px-6 py-4">
+                              <AuditEventDetailPanel event={e} />
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
+                    );
+                  })}
+
+                  {!loading && events.length === 0 && (
+                    <tr>
+                      <td
+                        colSpan={7}
+                        className="px-6 py-12 text-center text-sm text-muted-foreground"
+                      >
+                        No se encontraron eventos de auditoría con los criterios seleccionados.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Paginación / Cargar más */}
+            {nextCursor && (
+              <div className="p-4 border-t border-border bg-background/60 flex justify-center">
+                <button
+                  type="button"
+                  disabled={loadingMore}
+                  onClick={handleLoadMore}
+                  className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-card border border-border hover:bg-foreground/5 text-xs font-bold uppercase transition-colors disabled:opacity-50 shadow-xs"
+                >
+                  {loadingMore ? (
+                    <RefreshCcw className="size-3.5 animate-spin text-primary" />
+                  ) : null}
+                  <span>Cargar más eventos</span>
+                </button>
+              </div>
+            )}
+          </section>
+        </TabsContent>
+
+        <TabsContent value="sessions" className="space-y-6">
+          <AuditSessionsTab searchParams={searchParams} onSearchChange={onSearchChange} />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

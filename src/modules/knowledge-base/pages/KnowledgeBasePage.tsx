@@ -21,14 +21,34 @@ import { toast } from "sonner";
 import { departmentService } from "@/services/department.service";
 import type { Department } from "@/types/department";
 
-export function KnowledgeBasePage() {
-  const [activeTab, setActiveTab] = useState<"sources" | "faqs" | "playground" | "metrics">(
-    "sources",
-  );
+export type KnowledgeBaseTab = "sources" | "faqs" | "playground" | "metrics";
+
+export type KnowledgeUrlSearchParams = {
+  tab?: KnowledgeBaseTab;
+  departmentId?: string;
+};
+
+export function KnowledgeBasePage({
+  searchParams,
+  onSearchChange,
+}: {
+  searchParams?: KnowledgeUrlSearchParams;
+  onSearchChange?: (patch: Partial<KnowledgeUrlSearchParams>) => void;
+} = {}) {
+  const [activeTab, setActiveTab] = useState<KnowledgeBaseTab>(searchParams?.tab ?? "sources");
   const [documents, setDocuments] = useState<KnowledgeDocument[]>([]);
   const [faqs, setFaqs] = useState<FaqItem[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
-  const [departmentFilter, setDepartmentFilter] = useState<string>("all");
+  const [departmentFilter, setDepartmentFilter] = useState<string>(
+    searchParams?.departmentId ?? "all",
+  );
+
+  useEffect(() => {
+    onSearchChange?.({
+      tab: activeTab,
+      departmentId: departmentFilter === "all" ? undefined : departmentFilter,
+    });
+  }, [activeTab, departmentFilter, onSearchChange]);
   const [metrics, setMetrics] = useState<RagMetrics | null>(null);
   const [loading, setLoading] = useState(true);
   const [isUploadOpen, setIsUploadOpen] = useState(false);

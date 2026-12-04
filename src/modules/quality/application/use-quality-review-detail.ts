@@ -13,6 +13,7 @@ import {
   getQualityReview,
   markQualityReviewReviewed,
   requestOnDemandReview,
+  reanalyzeQualityReview,
 } from "@/modules/quality/infrastructure/quality.gateway";
 
 const PENDING_POLL_MS = 3000;
@@ -30,6 +31,7 @@ export function useQualityReviewDetail(reviewId: string | undefined) {
   const [busy, setBusy] = useState(false);
   const [backendUnavailable, setBackendUnavailable] = useState(false);
   const [noteDraft, setNoteDraft] = useState("");
+  const [hasMutated, setHasMutated] = useState(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const loadMessages = useCallback(async (detail: QualityReviewDto) => {
@@ -106,6 +108,7 @@ export function useQualityReviewDetail(reviewId: string | undefined) {
     try {
       await addQualityCoachingNote(reviewId, noteDraft.trim());
       setNoteDraft("");
+      setHasMutated(true);
       toast.success("Nota de coaching guardada");
       await reload();
     } catch (e) {
@@ -120,6 +123,7 @@ export function useQualityReviewDetail(reviewId: string | undefined) {
     setBusy(true);
     try {
       await markQualityReviewReviewed(reviewId);
+      setHasMutated(true);
       toast.success("Revisión marcada como revisada");
       await reload();
     } catch (e) {
@@ -134,11 +138,27 @@ export function useQualityReviewDetail(reviewId: string | undefined) {
     setBusy(true);
     try {
       const created = await requestOnDemandReview(review.caseId);
+      setHasMutated(true);
       toast.success(created.status === "pending" ? "Análisis en curso…" : "Análisis solicitado");
       return created.id;
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "No se pudo solicitar el análisis");
       return undefined;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const reanalyze = async () => {
+    if (!reviewId) return;
+    setBusy(true);
+    try {
+      const reset = await reanalyzeQualityReview(reviewId);
+      setReview(reset);
+      setHasMutated(true);
+      toast.success("Reanálisis iniciado con el prompt vigente...");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "No se pudo reanalizar la conversación");
     } finally {
       setBusy(false);
     }
@@ -153,12 +173,14 @@ export function useQualityReviewDetail(reviewId: string | undefined) {
     loading,
     busy,
     backendUnavailable,
+    hasMutated,
     noteDraft,
     setNoteDraft,
     reload,
     submitNote,
     markReviewed,
     requestOnDemand,
+    reanalyze,
     chatDeepLink,
   };
 }

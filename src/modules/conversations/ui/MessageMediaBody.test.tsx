@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { describe, expect, it, afterEach } from "vitest";
+import { render, screen, cleanup } from "@testing-library/react";
+
+afterEach(() => {
+  cleanup();
+});
 import { MessageMediaBody, isMediaPlaceholder } from "./MessageMediaBody";
 import type { MessageDto } from "../domain/conversation";
 
@@ -33,6 +37,25 @@ describe("isMediaPlaceholder", () => {
     expect(isMediaPlaceholder("Aquí está el video del router")).toBe(false);
     expect(isMediaPlaceholder("Mire este video")).toBe(false);
     expect(isMediaPlaceholder("No tengo internet")).toBe(false);
+  });
+});
+
+describe("MessageMediaBody - PDF", () => {
+  it("muestra descarga cuando Zernio guardó el PDF como type file", () => {
+    const msg = createMockMessage({
+      type: "file",
+      mediaId: "https://zernio.com/api/v1/whatsapp/media/voucher-id",
+      filename: "voucher.pdf",
+      mimeType: "application/pdf",
+      body: "Compartir PDF",
+    });
+
+    render(<MessageMediaBody message={msg} />);
+    expect(screen.getByText("voucher.pdf")).toBeInTheDocument();
+    expect(screen.getByText("Compartir PDF")).toBeInTheDocument();
+    const link = screen.getByTitle("Descargar");
+    expect(link.getAttribute("href")).toContain("/api/media");
+    expect(link.getAttribute("download")).toBe("voucher.pdf");
   });
 });
 
@@ -95,5 +118,112 @@ describe("MessageMediaBody - Video", () => {
     render(<MessageMediaBody message={msg} />);
     expect(screen.getByText("video_perdido.mp4")).toBeInTheDocument();
     expect(screen.getByText("VIDEO")).toBeInTheDocument();
+  });
+});
+
+describe("MessageMediaBody - Sticker", () => {
+  it("renderiza imagen de sticker cuando type === 'sticker' y tiene mediaId", () => {
+    const msg = createMockMessage({
+      type: "sticker",
+      mediaId: "sticker_abc_123",
+      mimeType: "image/webp",
+      body: "[sticker]",
+    });
+
+    const { container } = render(<MessageMediaBody message={msg} />);
+    const img = container.querySelector("img");
+    expect(img).toBeInTheDocument();
+    expect(img?.getAttribute("src")).toContain("/api/media/sticker_abc_123");
+    expect(img?.getAttribute("alt")).toBe("Sticker");
+    expect(screen.queryByText("[sticker]")).not.toBeInTheDocument();
+  });
+
+  it("renderiza fallback amigable con texto 'Sticker recibido' cuando no hay mediaId", () => {
+    const msg = createMockMessage({
+      type: "sticker",
+      mediaId: undefined,
+      mediaUrl: undefined,
+      body: "[sticker]",
+    });
+
+    render(<MessageMediaBody message={msg} />);
+    expect(screen.getByText("Sticker recibido")).toBeInTheDocument();
+  });
+
+  it("detecta sticker cuando body === '[sticker]' y mediaId está presente", () => {
+    const msg = createMockMessage({
+      type: "text",
+      mediaId: "stk_999",
+      mimeType: "image/webp",
+      body: "[sticker]",
+    });
+
+    const { container } = render(<MessageMediaBody message={msg} />);
+    const img = container.querySelector("img");
+    expect(img).toBeInTheDocument();
+    expect(img?.getAttribute("src")).toContain("/api/media/stk_999");
+  });
+});
+
+describe("MessageMediaBody - Elemento no disponible en bandeja (WhatsApp Web)", () => {
+  it("renderiza burbuja de aviso clara sin mencionar herramientas internas cuando type === 'unsupported'", () => {
+    const msg = createMockMessage({
+      type: "unsupported",
+      body: "[unsupported]",
+      caption:
+        "Mensaje temporalmente no sincronizado entre el teléfono y la plataforma (revisar en WhatsApp Web o celular)",
+    });
+
+    render(<MessageMediaBody message={msg} />);
+    expect(screen.getByText("Elemento disponible solo en WhatsApp")).toBeInTheDocument();
+    expect(screen.getByText(/no pudo mostrarse en esta bandeja/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/WhatsApp Web/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText(/\[unsupported\]/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/zernio/i)).not.toBeInTheDocument();
+  });
+
+  it("renderiza la misma burbuja elegante si llega un registro histórico con texto '[Unsupported message]'", () => {
+    const msg = createMockMessage({
+      type: "text",
+      body: "[Unsupported message]",
+    });
+
+    render(<MessageMediaBody message={msg} />);
+    expect(screen.getByText("Elemento disponible solo en WhatsApp")).toBeInTheDocument();
+    expect(screen.queryByText("[Unsupported message]")).not.toBeInTheDocument();
+  });
+});
+
+describe("MessageMediaBody - detección de ubicación", () => {
+  it("renderiza como texto completo cuando el cliente solo menciona la palabra 'ubicación' sin enviar pin ni coordenadas", () => {
+    const fullText = "Xf me envíen la ubicación para ir ha dejar el router hoy en la tarde";
+    render(<MessageMediaBody message={createMockMessage({ body: fullText })} />);
+
+    expect(screen.getByText(fullText)).toBeInTheDocument();
+    expect(screen.queryByText("Ubicación compartida")).not.toBeInTheDocument();
+    expect(screen.queryByText("Toca para abrir en Google Maps")).not.toBeInTheDocument();
+  });
+
+  it("renderiza tarjeta de mapa cuando el mensaje es de tipo location con coordenadas GPS reales", () => {
+    render(
+      <MessageMediaBody
+        message={createMockMessage({
+          type: "location",
+          body: "Ubicación GPS: -0.18065, -78.46784 - https://maps.google.com/?q=-0.18065,-78.46784",
+          filename: "-0.18065,-78.46784",
+          mediaId: "https://maps.google.com/?q=-0.18065,-78.46784",
+        })}
+      />,
+    );
+
+    expect(screen.getByTitle("Vista previa del mapa")).toBeInTheDocument();
+    expect(screen.getByText("-0.18065, -78.46784")).toBeInTheDocument();
+  });
+
+  it("renderiza tarjeta de ubicación cuando Zernio envía únicamente el placeholder exacto '📍 Location'", () => {
+    render(<MessageMediaBody message={createMockMessage({ type: "text", body: "📍 Location" })} />);
+
+    expect(screen.getByText("Ubicación compartida")).toBeInTheDocument();
+    expect(screen.getByText("Toca para abrir en Google Maps")).toBeInTheDocument();
   });
 });

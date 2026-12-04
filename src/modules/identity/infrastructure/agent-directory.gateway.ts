@@ -40,8 +40,10 @@ export type AgentWithTemporaryPassword = { agent: AgentDto; temporaryPassword: s
  * llama sea un agente con role=admin — verificado por el backend a partir
  * de la sesion real (cookie), no de algo que este cliente declare.
  */
-export async function listAgents(): Promise<AgentDto[]> {
-  const agents = await apiGet<AgentDto[]>("/api/agents");
+export async function listAgents(options?: { background?: boolean }): Promise<AgentDto[]> {
+  const agents = await apiGet<AgentDto[]>("/api/agents", {
+    background: options?.background,
+  });
   return agents.map((a) => normalizeAgent(a));
 }
 

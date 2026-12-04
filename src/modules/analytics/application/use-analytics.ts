@@ -1,6 +1,10 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { analyticsApi } from "../infrastructure/analytics.api";
-import type { AnalyticsFilterParams } from "../domain/analytics.types";
+import type {
+  AnalyticsCasesFilterParams,
+  AnalyticsCustomersFilterParams,
+  AnalyticsFilterParams,
+} from "../domain/analytics.types";
 
 export const ANALYTICS_QUERY_KEYS = {
   all: ["analytics"] as const,
@@ -12,6 +16,13 @@ export const ANALYTICS_QUERY_KEYS = {
     ["analytics", "agents-performance", params] as const,
   infrastructureAlerts: (params: AnalyticsFilterParams) =>
     ["analytics", "infrastructure-alerts", params] as const,
+  departmentsSummary: (params: AnalyticsFilterParams) =>
+    ["analytics", "departments-summary", params] as const,
+  cases: (params: AnalyticsCasesFilterParams) => ["analytics", "cases", params] as const,
+  customers: (params: AnalyticsCustomersFilterParams) =>
+    ["analytics", "customers", params] as const,
+  exportEstimate: (params: AnalyticsFilterParams & { agentId?: string }) =>
+    ["analytics", "export-estimate", params] as const,
 };
 
 export function useAnalyticsOverview(params: AnalyticsFilterParams) {
@@ -59,21 +70,60 @@ export function useInfrastructureAlerts(params: AnalyticsFilterParams) {
   });
 }
 
-export function useAnalyticsDashboard(params: AnalyticsFilterParams) {
-  const queryClient = useQueryClient();
+export function useDepartmentsSummary(params: AnalyticsFilterParams) {
+  return useQuery({
+    queryKey: ANALYTICS_QUERY_KEYS.departmentsSummary(params),
+    queryFn: () => analyticsApi.getDepartmentsSummary(params),
+    staleTime: 30_000,
+    refetchInterval: 45_000,
+  });
+}
 
+export function useAnalyticsCases(params: AnalyticsCasesFilterParams, enabled = true) {
+  return useQuery({
+    queryKey: ANALYTICS_QUERY_KEYS.cases(params),
+    queryFn: () => analyticsApi.listCases(params),
+    staleTime: 15_000,
+    enabled,
+  });
+}
+
+export function useAnalyticsCustomers(params: AnalyticsCustomersFilterParams, enabled = true) {
+  return useQuery({
+    queryKey: ANALYTICS_QUERY_KEYS.customers(params),
+    queryFn: () => analyticsApi.listCustomers(params),
+    staleTime: 15_000,
+    enabled,
+  });
+}
+
+export function useAnalyticsExportEstimate(
+  params: AnalyticsFilterParams & { agentId?: string },
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: ANALYTICS_QUERY_KEYS.exportEstimate(params),
+    queryFn: () => analyticsApi.getExportEstimate(params),
+    staleTime: 15_000,
+    enabled,
+  });
+}
+
+export function useAnalyticsDashboard(params: AnalyticsFilterParams) {
   const overviewQuery = useAnalyticsOverview(params);
   const distributionQuery = useCasesDistribution(params);
   const aiEfficiencyQuery = useAIEfficiency(params);
   const agentsPerformanceQuery = useAgentsPerformance(params);
   const alertsQuery = useInfrastructureAlerts(params);
+  const departmentsSummaryQuery = useDepartmentsSummary(params);
 
   const isLoading =
     overviewQuery.isLoading ||
     distributionQuery.isLoading ||
     aiEfficiencyQuery.isLoading ||
     agentsPerformanceQuery.isLoading ||
-    alertsQuery.isLoading;
+    alertsQuery.isLoading ||
+    departmentsSummaryQuery.isLoading;
 
   const isError =
     overviewQuery.isError ||
@@ -89,6 +139,7 @@ export function useAnalyticsDashboard(params: AnalyticsFilterParams) {
       aiEfficiencyQuery.refetch(),
       agentsPerformanceQuery.refetch(),
       alertsQuery.refetch(),
+      departmentsSummaryQuery.refetch(),
     ]);
   };
 
@@ -98,6 +149,7 @@ export function useAnalyticsDashboard(params: AnalyticsFilterParams) {
     aiEfficiencyQuery,
     agentsPerformanceQuery,
     alertsQuery,
+    departmentsSummaryQuery,
     isLoading,
     isError,
     refetchAll,
