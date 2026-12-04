@@ -8,11 +8,20 @@ import type {
   ConversationStatus,
   MessageDto,
 } from "@/modules/conversations/domain/conversation";
+import type { OutboundMediaKind } from "@/modules/conversations/domain/outbound-media";
+import {
+  isLocalMessage,
+  createLocalMessageId,
+  reconcileThread,
+} from "@/modules/conversations/domain/optimistic-messages";
 import type { CaseDto, CaseSummaryDto, CaseTimelineEntryDto } from "@/modules/cases/domain/case";
 import { useSession } from "@/modules/identity/application/use-session";
 import { subscribeRealtimeEvents } from "@/modules/realtime/infrastructure/realtime-bus";
-import { setTotalUnread, setActiveChatId } from "@/modules/realtime/application/unread.state";
-import type { AutomationStateDto } from "@/modules/cases/domain/case";
+import {
+  setActiveChatId,
+  setUnreadConversations,
+  markConversationRead,
+} from "@/modules/realtime/application/unread.state";
 
 type InboxOptions = {
   /** Filtra por departamento (id real). undefined = todos los departamentos visibles. */
@@ -48,6 +57,7 @@ export function useOperationalInbox(options: InboxOptions = {}) {
   const [caseSummary, setCaseSummary] = useState<CaseSummaryDto | null>(null);
   const [caseTimeline, setCaseTimeline] = useState<CaseTimelineEntryDto[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingThread, setLoadingThread] = useState(false);
   const [sending, setSending] = useState(false);
   const [automationState, setAutomationState] = useState<{
     caseId: string;
@@ -58,109 +68,239 @@ export function useOperationalInbox(options: InboxOptions = {}) {
   const [loadingMore, setLoadingMore] = useState(false);
   const selectedIdRef = useRef<string | null>(null);
   selectedIdRef.current = selectedId;
+  const activeCaseIdRef = useRef<string | null>(null);
+  const reloadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reloadSeqRef = useRef(0);
+  const reloadAbortRef = useRef<AbortController | null>(null);
+  const outboundQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const pendingMessagesRef = useRef<Map<string, MessageDto>>(new Map());
+  const localBlobUrlsRef = useRef<Map<string, string>>(new Map());
   const conversationsRef = useRef<ConversationDto[]>([]);
   conversationsRef.current = conversations;
+  const consumedInitialIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!options.initialConversationId) {
+      consumedInitialIdRef.current = null;
+    }
+  }, [options.initialConversationId]);
+
+  const invalidatePendingReloads = useCallback(() => {
+    reloadSeqRef.current += 1;
+    reloadAbortRef.current?.abort();
+    reloadAbortRef.current = null;
+  }, []);
 
   const reload = useCallback(
     async (opts?: { silent?: boolean }) => {
-      if (!session) return;
+      if (!session?.id) return;
+      const seq = ++reloadSeqRef.current;
+      reloadAbortRef.current?.abort();
+      const controller = new AbortController();
+      reloadAbortRef.current = controller;
+
       if (!opts?.silent) setLoading(true);
       try {
         const PAGE_SIZE = 40;
-        let data = await conversationGateway.listConversations({
-          departmentId: options.departmentId,
-          userId: options.agentId,
-          status: options.status === "all" ? undefined : (options.status ?? "open"),
-          limit: PAGE_SIZE,
-          offset: 0,
-        });
+        let data = await conversationGateway.listConversations(
+          {
+            departmentId: options.departmentId,
+            userId: options.agentId,
+            status: options.status === "all" ? undefined : (options.status ?? "open"),
+            limit: PAGE_SIZE,
+            offset: 0,
+          },
+          { signal: controller.signal },
+        );
         setHasMore(data.length >= PAGE_SIZE);
 
-        const preferred = options.initialConversationId;
-        if (preferred && !data.some((c) => c.id === preferred)) {
-          try {
-            const single = await conversationGateway.getConversation(preferred);
-            if (single) {
-              data = [single, ...data];
+        if (seq !== reloadSeqRef.current || controller.signal.aborted) return;
+
+        const prevId = selectedIdRef.current;
+
+        // Solo aplicar initialConversationId una única vez y únicamente si el usuario
+        // aún no tiene otra conversación seleccionada activamente.
+        const shouldApplyInitial =
+          !opts?.silent &&
+          !prevId &&
+          Boolean(options.initialConversationId) &&
+          consumedInitialIdRef.current !== options.initialConversationId;
+
+        const preferred = shouldApplyInitial ? options.initialConversationId : null;
+        if (preferred) {
+          consumedInitialIdRef.current = preferred;
+          if (!data.some((c) => c.id === preferred)) {
+            try {
+              const single = await conversationGateway.getConversation(preferred, {
+                signal: controller.signal,
+              });
+              if (seq !== reloadSeqRef.current || controller.signal.aborted) return;
+              if (single) {
+                data = [single, ...data];
+              }
+            } catch {
+              // silencioso
             }
-          } catch {
-            // silencioso
           }
         }
 
-        const prevId = selectedIdRef.current;
-        const nextId =
-          preferred && data.some((c) => c.id === preferred)
+        // Si el usuario tiene una conversación abierta que no vino en `data` (por filtro o recarga),
+        // preservarla en memoria para jamás sacarlo del chat en el que está escribiendo.
+        if (prevId && !data.some((c) => c.id === prevId)) {
+          const existing = conversationsRef.current.find((c) => c.id === prevId);
+          if (existing) {
+            data = [existing, ...data];
+          }
+        }
+
+        const nextId = prevId
+          ? prevId
+          : preferred && data.some((c) => c.id === preferred)
             ? preferred
-            : prevId && data.some((c) => c.id === prevId)
-              ? prevId
-              : options.initialConversationId
-                ? (data[0]?.id ?? null)
-                : null;
+            : null;
 
         // La conversación activa actual no debe tener conteo no leído en la UI
         const normalizedData = data.map((c) => (c.id === nextId ? { ...c, unreadCount: 0 } : c));
         setConversations(normalizedData);
 
-        const total = normalizedData.reduce((acc, c) => acc + (c.unreadCount || 0), 0);
-        setTotalUnread(total);
+        const unreadIds = normalizedData
+          .filter((c) => {
+            if ((c.unreadCount || 0) <= 0 || c.id === nextId) return false;
+            // Para agente: solo contar sus asignadas o en cola de su área
+            if (session?.role === "agent") {
+              const isAssignedToMe = c.activeCase?.assignedAgentId === session?.id;
+              const isMyDeptUnassigned = Boolean(
+                c.activeCase?.departmentId &&
+                session?.departmentIds?.includes(c.activeCase.departmentId) &&
+                !c.activeCase.assignedAgentId,
+              );
+              return isAssignedToMe || isMyDeptUnassigned;
+            }
+            // Para managers y admins: visión general
+            return true;
+          })
+          .map((c) => c.id);
+        setUnreadConversations(unreadIds);
 
-        setSelectedId(nextId);
+        if (nextId !== selectedIdRef.current) {
+          selectedIdRef.current = nextId;
+          setSelectedId(nextId);
+        }
         if (nextId) {
           setActiveChatId(nextId);
           const activeConv = data.find((c) => c.id === nextId);
           if (activeConv && (activeConv.unreadCount ?? 0) > 0) {
             void conversationGateway.markAsRead(nextId).catch(() => {});
           }
-        } else {
+        } else if (!opts?.silent) {
           setActiveChatId(null);
           setMessages([]);
           setCases([]);
         }
       } catch (e) {
-        if (!opts?.silent) {
+        const isAbort = e instanceof Error && e.name === "AbortError";
+        if (!opts?.silent && !isAbort && seq === reloadSeqRef.current) {
           toast.error(e instanceof Error ? e.message : "Error cargando bandeja");
         }
       } finally {
-        if (!opts?.silent) setLoading(false);
+        if (reloadAbortRef.current === controller) {
+          reloadAbortRef.current = null;
+        }
+        if (!opts?.silent && seq === reloadSeqRef.current) {
+          setLoading(false);
+        }
       }
     },
-    [session, options.departmentId, options.agentId, options.status, options.initialConversationId],
+    [
+      session?.id,
+      session?.role,
+      session?.departmentIds,
+      options.departmentId,
+      options.agentId,
+      options.status,
+      options.initialConversationId,
+    ],
   );
 
-  const selectConversation = useCallback((id: string | null) => {
-    setSelectedId(id);
-    setActiveChatId(id);
-    if (id) {
-      setConversations((prev) => {
-        const next = prev.map((c) => (c.id === id ? { ...c, unreadCount: 0 } : c));
-        setTotalUnread(next.reduce((acc, c) => acc + (c.unreadCount || 0), 0));
-        return next;
-      });
-      void conversationGateway.markAsRead(id).catch(() => {});
-    }
-  }, []);
+  const scheduleSilentReload = useCallback(
+    (delayMs = 350) => {
+      if (reloadTimerRef.current) {
+        clearTimeout(reloadTimerRef.current);
+      }
+      reloadTimerRef.current = setTimeout(() => {
+        reloadTimerRef.current = null;
+        void reload({ silent: true });
+      }, delayMs);
+    },
+    [reload],
+  );
+
+  const selectConversation = useCallback(
+    (id: string | null) => {
+      if (options.initialConversationId) {
+        consumedInitialIdRef.current = options.initialConversationId;
+      }
+      if (id !== selectedIdRef.current) {
+        setLoadingThread(Boolean(id));
+        setMessages([]);
+        setHasMoreMessages(false);
+        hasMoreMessagesRef.current = false;
+        setCases([]);
+        setCaseSummary(null);
+        setCaseTimeline([]);
+        setAutomationState(null);
+      }
+      selectedIdRef.current = id;
+      setSelectedId(id);
+      setActiveChatId(id);
+      if (id) {
+        markConversationRead(id);
+        setConversations((prev) => prev.map((c) => (c.id === id ? { ...c, unreadCount: 0 } : c)));
+        void conversationGateway.markAsRead(id).catch(() => {});
+      }
+    },
+    [options.initialConversationId],
+  );
 
   useEffect(() => {
     void reload();
+    const blobUrls = localBlobUrlsRef.current;
     return () => {
       setActiveChatId(null);
+      if (reloadTimerRef.current) {
+        clearTimeout(reloadTimerRef.current);
+        reloadTimerRef.current = null;
+      }
+      reloadAbortRef.current?.abort();
+      reloadAbortRef.current = null;
+      for (const blobUrl of blobUrls.values()) {
+        URL.revokeObjectURL(blobUrl);
+      }
+      blobUrls.clear();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    session?.id,
-    options.departmentId,
-    options.agentId,
-    options.status,
-    options.initialConversationId,
-  ]);
+  }, [session?.id, options.departmentId, options.agentId, options.status]);
+
+  useEffect(() => {
+    if (
+      options.initialConversationId &&
+      consumedInitialIdRef.current !== options.initialConversationId
+    ) {
+      void reload();
+    }
+  }, [options.initialConversationId, reload]);
 
   const loadThread = useCallback(async (conversationId: string) => {
     const [msgs, convCases] = await Promise.all([
       conversationGateway.listMessages(conversationId, { limit: MESSAGES_PAGE_SIZE }),
       conversationGateway.listCasesForConversation(conversationId),
     ]);
-    setMessages(msgs);
+    if (selectedIdRef.current !== conversationId) return;
+    setMessages(
+      (prev) =>
+        reconcileThread(prev, msgs, [...pendingMessagesRef.current.values()], conversationId)
+          .messages,
+    );
     setHasMoreMessages(msgs.length === MESSAGES_PAGE_SIZE);
     hasMoreMessagesRef.current = msgs.length === MESSAGES_PAGE_SIZE;
     setCases(convCases);
@@ -214,6 +354,7 @@ export function useOperationalInbox(options: InboxOptions = {}) {
 
   useEffect(() => {
     if (!selectedId) {
+      setLoadingThread(false);
       setMessages([]);
       setHasMoreMessages(false);
       hasMoreMessagesRef.current = false;
@@ -225,55 +366,123 @@ export function useOperationalInbox(options: InboxOptions = {}) {
       return;
     }
     let cancelled = false;
+    const controller = new AbortController();
+    setLoadingThread(true);
+    setMessages([]);
+    setHasMoreMessages(false);
+    hasMoreMessagesRef.current = false;
+    setCases([]);
     setCaseSummary(null);
     setCaseTimeline([]);
     setAutomationState(null);
     setActiveChatId(selectedId);
+    markConversationRead(selectedId);
 
     // Optimísticamente garantizar que la conversación abierta tenga 0 en el badge local
-    setConversations((prev) => {
-      const next = prev.map((c) => (c.id === selectedId ? { ...c, unreadCount: 0 } : c));
-      setTotalUnread(next.reduce((acc, c) => acc + (c.unreadCount || 0), 0));
-      return next;
-    });
+    setConversations((prev) =>
+      prev.map((c) => (c.id === selectedId ? { ...c, unreadCount: 0 } : c)),
+    );
+    void conversationGateway.markAsRead(selectedId).catch(() => {});
+
+    const isAbortError = (err: unknown) => err instanceof Error && err.name === "AbortError";
 
     (async () => {
       try {
-        const [msgs, convCases, automation] = await Promise.all([
-          conversationGateway.listMessages(selectedId, { limit: MESSAGES_PAGE_SIZE }),
-          conversationGateway.listCasesForConversation(selectedId),
-          conversationGateway.getConversationAutomation(selectedId),
+        const needsFetchConv = !conversationsRef.current.some((c) => c.id === selectedId);
+        const [singleConvRes, msgsRes, casesRes, automationRes] = await Promise.allSettled([
+          needsFetchConv
+            ? conversationGateway.getConversation(selectedId, { signal: controller.signal })
+            : Promise.resolve(null),
+          conversationGateway.listMessages(
+            selectedId,
+            { limit: MESSAGES_PAGE_SIZE },
+            { signal: controller.signal },
+          ),
+          conversationGateway.listCasesForConversation(selectedId, { signal: controller.signal }),
+          conversationGateway.getConversationAutomation(selectedId, { signal: controller.signal }),
         ]);
-        await conversationGateway.markAsRead(selectedId).catch(() => {});
-        if (!cancelled) {
-          setMessages(msgs);
+
+        if (cancelled || controller.signal.aborted) return;
+
+        if (singleConvRes.status === "fulfilled" && singleConvRes.value) {
+          const singleConv = singleConvRes.value;
+          setConversations((prev) =>
+            prev.some((c) => c.id === singleConv.id) ? prev : [singleConv, ...prev],
+          );
+        }
+
+        if (casesRes.status === "fulfilled") {
+          setCases(casesRes.value);
+        }
+
+        if (automationRes.status === "fulfilled") {
+          setAutomationState(automationRes.value);
+        }
+
+        if (msgsRes.status === "fulfilled") {
+          const msgs = msgsRes.value;
+          setMessages(
+            (prev) =>
+              reconcileThread(prev, msgs, [...pendingMessagesRef.current.values()], selectedId)
+                .messages,
+          );
           setHasMoreMessages(msgs.length === MESSAGES_PAGE_SIZE);
           hasMoreMessagesRef.current = msgs.length === MESSAGES_PAGE_SIZE;
-          setCases(convCases);
-          setAutomationState(automation);
         }
-      } catch (e) {
+
+        const primaryError =
+          (msgsRes.status === "rejected" && !isAbortError(msgsRes.reason) && msgsRes.reason) ||
+          (casesRes.status === "rejected" && !isAbortError(casesRes.reason) && casesRes.reason) ||
+          null;
+        if (primaryError) {
+          toast.error(primaryError instanceof Error ? primaryError.message : "Error cargando chat");
+        }
+      } finally {
         if (!cancelled) {
-          toast.error(e instanceof Error ? e.message : "Error cargando chat");
+          setLoadingThread(false);
         }
       }
     })();
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [selectedId]);
 
   const selected = conversations.find((c) => c.id === selectedId) ?? null;
   const activeCase = useMemo(() => {
     if (!selected) return null;
-    return (
-      cases.find((c) => c.id === selected.activeCaseId) ??
-      cases.find((c) => c.status === "WAITING_USER" || c.status === "ACTIVE") ??
-      cases.find((c) => c.status === "ESCALATED" || c.status === "HUMAN_ACTIVE") ??
-      cases[0] ??
-      null
-    );
+    const convCases = cases.filter((c) => c.conversationId === selected.id);
+    const isTerminal = (status?: string) =>
+      status === "COMPLETED" || status === "EXPIRED" || status === "CANCELLED";
+
+    // 1. Caso explícitamente asociado a la conversación si aún sigue activo
+    const explicitActive = selected.activeCaseId
+      ? convCases.find((c) => c.id === selected.activeCaseId)
+      : null;
+    if (explicitActive && !isTerminal(explicitActive.status)) {
+      return explicitActive;
+    }
+
+    // 2. Si la conversación está resuelta o cerrada (sin activeCaseId vivo), mostrar el último caso completado para consulta histórica
+    if (selected.status === "resolved" || selected.status === "closed") {
+      const completedCase = convCases.find((c) => c.status === "COMPLETED");
+      return explicitActive ?? completedCase ?? convCases[0] ?? null;
+    }
+
+    // 3. Cualquier caso en progreso no terminal
+    const inProgressCase =
+      convCases.find((c) => c.status === "WAITING_USER" || c.status === "ACTIVE") ??
+      convCases.find((c) => c.status === "ESCALATED" || c.status === "HUMAN_ACTIVE") ??
+      convCases.find((c) => c.status === "NEW" || c.status === "PAUSED");
+    if (inProgressCase) {
+      return inProgressCase;
+    }
+
+    // 4. Si la conversación está abierta o en espera pero no tiene un caso en curso, no hay caso activo
+    return null;
   }, [cases, selected]);
+  activeCaseIdRef.current = activeCase?.id ?? null;
 
   // Tiempo real: refresca hilo/lista según lo que llegue por SSE (03_REALTIME_NOTIFICATIONS.md §2).
   useEffect(() => {
@@ -316,7 +525,9 @@ export function useOperationalInbox(options: InboxOptions = {}) {
         event.type === "MESSAGE_SENT" ||
         event.type === "MESSAGE_STATUS_UPDATED"
       ) {
+        const isSelectedConversation = event.conversationId === selectedIdRef.current;
         if (
+          isSelectedConversation &&
           event.type === "MESSAGE_STATUS_UPDATED" &&
           (event as { status?: string }).status === "failed"
         ) {
@@ -331,41 +542,72 @@ export function useOperationalInbox(options: InboxOptions = {}) {
           if (is24h) {
             toast.error(
               "Ventana de 24h de WhatsApp cerrada: No se pudo entregar el mensaje. Debes enviar una plantilla aprobada (Template) para reabrir la conversación.",
-              { duration: 8000 },
+              { id: `delivery-err-${event.conversationId}`, duration: 8000 },
             );
           } else {
             toast.error(`Fallo al entregar mensaje en WhatsApp: ${errRaw || "Error de entrega"}`, {
+              id: `delivery-err-${event.conversationId}`,
               duration: 5000,
             });
           }
         }
-        if (event.conversationId === selectedIdRef.current) {
+        if (isSelectedConversation) {
           void loadThread(event.conversationId);
           void conversationGateway.markAsRead(event.conversationId).catch(() => {});
         }
-        void reload({ silent: true });
+        scheduleSilentReload();
         return;
       }
       if (
         event.type === "CASE_ESCALATED" ||
         event.type === "CASE_CLAIMED" ||
         event.type === "HUMAN_ASSIGNED" ||
+        event.type === "HUMAN_UNASSIGNED" ||
         event.type === "AUTOMATION_ENABLED" ||
         event.type === "AUTOMATION_DISABLED" ||
         event.type === "CASE_SCHEDULED_REMINDER"
       ) {
-        if (event.type === "AUTOMATION_DISABLED") {
+        const currentCaseId = activeCaseIdRef.current;
+        const isCurrentConv =
+          ("conversationId" in event && event.conversationId === selectedIdRef.current) ||
+          Boolean(currentCaseId && "caseId" in event && event.caseId === currentCaseId);
+
+        if (event.type === "AUTOMATION_DISABLED" && isCurrentConv) {
           setAutomationState({
-            caseId: activeCase?.id ?? "",
+            caseId: currentCaseId ?? event.caseId,
             enabled: false,
             disabledReason: "manual_override",
           });
         }
-        void reload({ silent: true });
-        if (selectedIdRef.current) void loadThread(selectedIdRef.current);
+        scheduleSilentReload();
+        if (selectedIdRef.current && isCurrentConv) {
+          void loadThread(selectedIdRef.current);
+        }
       }
     });
-  }, [reload, loadThread, activeCase?.id]);
+  }, [scheduleSilentReload, loadThread]);
+
+  // Respaldo ante caídas silenciosas de SSE: sincroniza al volver a la pestaña y cada 20s si está visible.
+  useEffect(() => {
+    if (!session?.id) return;
+    const onVisibleOrFocus = () => {
+      if (typeof document === "undefined" || document.visibilityState === "visible") {
+        scheduleSilentReload(100);
+      }
+    };
+    window.addEventListener("focus", onVisibleOrFocus);
+    document.addEventListener("visibilitychange", onVisibleOrFocus);
+    const interval = setInterval(() => {
+      if (typeof document === "undefined" || document.visibilityState === "visible") {
+        scheduleSilentReload(0);
+      }
+    }, 20_000);
+    return () => {
+      window.removeEventListener("focus", onVisibleOrFocus);
+      document.removeEventListener("visibilitychange", onVisibleOrFocus);
+      clearInterval(interval);
+    };
+  }, [session?.id, scheduleSilentReload]);
 
   const refreshActiveCase = useCallback(async () => {
     if (!activeCase) return;
@@ -383,35 +625,239 @@ export function useOperationalInbox(options: InboxOptions = {}) {
         caseGateway.getCaseSummary(caseId),
         caseGateway.getCaseTimeline(caseId),
       ]);
+      if (activeCaseIdRef.current !== caseId) return;
       setCaseSummary(summary);
       setCaseTimeline(timeline);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "No se pudo cargar el resumen del caso");
+      if (activeCaseIdRef.current === caseId) {
+        toast.error(e instanceof Error ? e.message : "No se pudo cargar el resumen del caso");
+      }
     }
   }, []);
 
   const caseActions = useCaseActions(session, async () => {
     await refreshActiveCase();
-    if (activeCase) void loadCaseSummary(activeCase.id);
-    await reload({ silent: true });
+    const currentCaseId = activeCaseIdRef.current;
+    if (currentCaseId) void loadCaseSummary(currentCaseId);
+    scheduleSilentReload();
   });
 
-  const sendReply = async (body: string) => {
-    if (!session || !selectedId) return false;
-    const trimmed = body.trim();
-    if (!trimmed) return false;
-    setSending(true);
-    try {
-      const message = await conversationGateway.replyAsHuman(selectedId, session.id, trimmed);
-      setMessages((prev) => [...prev, message]);
-      await refreshActiveCase();
-      return true;
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "No se pudo enviar");
-      return false;
-    } finally {
-      setSending(false);
+  const enqueueOutbound = <T>(task: () => Promise<T>): Promise<T> => {
+    const run = outboundQueueRef.current.then(task, task);
+    outboundQueueRef.current = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  };
+
+  const releaseLocalBlob = (id: string) => {
+    const url = localBlobUrlsRef.current.get(id);
+    if (!url) return;
+    URL.revokeObjectURL(url);
+    localBlobUrlsRef.current.delete(id);
+  };
+
+  const dropPending = (id: string) => {
+    pendingMessagesRef.current.delete(id);
+    releaseLocalBlob(id);
+  };
+
+  useEffect(() => {
+    if (!selectedId) return;
+    const threadMatches =
+      messages.length === 0 ||
+      messages.every(
+        (message) => message.conversationId === selectedId || isLocalMessage(message.id),
+      );
+    if (!threadMatches) return;
+    for (const [id, message] of pendingMessagesRef.current) {
+      if (message.conversationId !== selectedId) continue;
+      if (!messages.some((item) => item.id === id)) pendingMessagesRef.current.delete(id);
     }
+    for (const id of [...localBlobUrlsRef.current.keys()]) {
+      if (pendingMessagesRef.current.has(id)) continue;
+      if (messages.some((item) => item.id === id)) continue;
+      releaseLocalBlob(id);
+    }
+  }, [messages, selectedId]);
+
+  const showLocalMessage = (message: MessageDto) => {
+    pendingMessagesRef.current.set(message.id, message);
+    if (selectedIdRef.current === message.conversationId) {
+      setMessages((prev) =>
+        prev.some((item) => item.id === message.id) ? prev : [...prev, message],
+      );
+    }
+    setConversations((prev) =>
+      prev.map((conversation) =>
+        conversation.id === message.conversationId
+          ? {
+              ...conversation,
+              lastActivityAt: message.createdAt,
+              lastMessagePreview: {
+                body: message.caption || message.body || message.filename || "Archivo",
+                author: "agent",
+                direction: "outbound",
+                createdAt: message.createdAt,
+              },
+            }
+          : conversation,
+      ),
+    );
+  };
+
+  const replaceLocalMessage = (tempId: string, real: MessageDto) => {
+    pendingMessagesRef.current.delete(tempId);
+    if (selectedIdRef.current !== real.conversationId) {
+      releaseLocalBlob(tempId);
+      return;
+    }
+    setMessages((prev) => {
+      if (prev.some((message) => message.id === real.id)) {
+        return prev.filter((message) => message.id !== tempId);
+      }
+      const index = prev.findIndex((message) => message.id === tempId);
+      if (index === -1) return [...prev, real];
+      const next = prev.slice();
+      next[index] = real;
+      return next;
+    });
+  };
+
+  const failLocalMessage = (tempId: string, errorMessage: string) => {
+    const current = pendingMessagesRef.current.get(tempId);
+    if (!current) return;
+    const failed: MessageDto = { ...current, status: "failed", errorMessage };
+    pendingMessagesRef.current.set(tempId, failed);
+    if (selectedIdRef.current !== current.conversationId) return;
+    setMessages((prev) => prev.map((message) => (message.id === tempId ? failed : message)));
+  };
+
+  const createLocalMessage = (
+    conversationId: string,
+    agentId: string,
+    partial: Pick<MessageDto, "body" | "type"> & Partial<MessageDto>,
+  ): MessageDto => ({
+    id: createLocalMessageId(),
+    conversationId,
+    caseId: activeCase?.id ?? null,
+    direction: "outbound",
+    author: "agent",
+    agentId,
+    agentName: session?.name ?? null,
+    createdAt: new Date().toISOString(),
+    ...partial,
+  });
+
+  const sendReply = (
+    body: string,
+    options?: { replyToMessageId?: string; replyToExternalId?: string },
+  ) => {
+    if (!session || !selectedId) return Promise.resolve(false);
+    const trimmed = body.trim();
+    if (!trimmed) return Promise.resolve(false);
+    const conversationId = selectedId;
+    const agentId = session.id;
+    const local = createLocalMessage(conversationId, agentId, {
+      body: trimmed,
+      type: "text",
+      replyToMessageId: options?.replyToMessageId ?? null,
+    });
+    showLocalMessage(local);
+    return enqueueOutbound(async () => {
+      try {
+        const message = await conversationGateway.replyAsHuman(
+          conversationId,
+          agentId,
+          trimmed,
+          options,
+        );
+        replaceLocalMessage(local.id, message);
+        void refreshActiveCase();
+        return true;
+      } catch (e) {
+        const errorMessage = e instanceof Error ? e.message : "No se pudo enviar";
+        failLocalMessage(local.id, errorMessage);
+        toast.error(errorMessage);
+        return true;
+      }
+    });
+  };
+
+  const sendMedia = (
+    file: File,
+    kind: OutboundMediaKind,
+    caption: string,
+    options?: { replyToMessageId?: string; replyToExternalId?: string },
+  ): Promise<"sent" | "failed" | "text-failed"> => {
+    if (!session || !selectedId) {
+      toast.error("No se pudo enviar el archivo");
+      return Promise.resolve("failed");
+    }
+    const trimmedCaption = caption.trim();
+    const conversationId = selectedId;
+    const agentId = session.id;
+    const previewUrl = URL.createObjectURL(file);
+    const local = createLocalMessage(conversationId, agentId, {
+      body: kind === "audio" ? "" : trimmedCaption,
+      caption: kind === "audio" ? undefined : trimmedCaption || undefined,
+      type: kind,
+      filename: file.name,
+      mimeType: file.type || undefined,
+      mediaUrl: previewUrl,
+      replyToMessageId: options?.replyToMessageId ?? null,
+    });
+    localBlobUrlsRef.current.set(local.id, previewUrl);
+    showLocalMessage(local);
+    const textLocal =
+      kind === "audio" && trimmedCaption
+        ? createLocalMessage(conversationId, agentId, {
+            body: trimmedCaption,
+            type: "text",
+            replyToMessageId: options?.replyToMessageId ?? null,
+          })
+        : null;
+    if (textLocal) showLocalMessage(textLocal);
+    return enqueueOutbound(async () => {
+      try {
+        const message = await conversationGateway.replyWithMedia(conversationId, file, {
+          type: kind,
+          caption: kind === "audio" ? undefined : trimmedCaption,
+          replyToMessageId: options?.replyToMessageId,
+          replyToExternalId: options?.replyToExternalId,
+        });
+        replaceLocalMessage(local.id, message);
+        if (textLocal) {
+          try {
+            const textMessage = await conversationGateway.replyAsHuman(
+              conversationId,
+              agentId,
+              trimmedCaption,
+              options,
+            );
+            replaceLocalMessage(textLocal.id, textMessage);
+          } catch (e) {
+            const errorMessage = e instanceof Error ? e.message : "No se pudo enviar el texto";
+            failLocalMessage(textLocal.id, errorMessage);
+            toast.error(`El audio se envió, pero el texto no: ${errorMessage}`);
+            void refreshActiveCase();
+            return "text-failed";
+          }
+        }
+        void refreshActiveCase();
+        return "sent";
+      } catch (e) {
+        const errorMessage = e instanceof Error ? e.message : "No se pudo enviar el archivo";
+        failLocalMessage(local.id, errorMessage);
+        if (textLocal) dropPending(textLocal.id);
+        if (selectedIdRef.current === conversationId) {
+          setMessages((prev) => prev.filter((message) => message.id !== textLocal?.id));
+        }
+        toast.error(errorMessage);
+        return "failed";
+      }
+    });
   };
 
   const sendTemplate = async (
@@ -440,6 +886,62 @@ export function useOperationalInbox(options: InboxOptions = {}) {
     }
   };
 
+  const closeConversation = async () => {
+    if (!selectedId) return false;
+    setSending(true);
+    try {
+      await conversationGateway.closeConversation(selectedId);
+      invalidatePendingReloads();
+      setConversations((prev) =>
+        prev.map((conversation) =>
+          conversation.id === selectedId
+            ? { ...conversation, status: "closed", activeCaseId: null, activeCase: undefined }
+            : conversation,
+        ),
+      );
+      toast.success("Conversación cerrada");
+      scheduleSilentReload();
+      return true;
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "No se pudo cerrar la conversación");
+      return false;
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const deriveConversation = async (departmentId: string, reason: string) => {
+    if (!selectedId) return false;
+    setSending(true);
+    try {
+      const result = await conversationGateway.deriveConversation(selectedId, departmentId, reason);
+      toast.success(
+        result.reopened
+          ? `Conversación reabierta y derivada a ${result.departmentName}`
+          : `Conversación derivada a ${result.departmentName}`,
+      );
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === selectedId
+            ? {
+                ...c,
+                status: "open",
+                activeCaseId: result.caseId,
+              }
+            : c,
+        ),
+      );
+      await loadThread(selectedId);
+      scheduleSilentReload();
+      return true;
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "No se pudo derivar la conversación");
+      return false;
+    } finally {
+      setSending(false);
+    }
+  };
+
   const takeControl = async () => {
     if (!session || !selectedId) return;
     setSending(true);
@@ -459,6 +961,7 @@ export function useOperationalInbox(options: InboxOptions = {}) {
                   ? {
                       ...c.activeCase,
                       automationEnabled: false,
+                      disabledReason: "manual_override",
                       status: "HUMAN_ACTIVE",
                       assignedAgentId: session.id,
                       assignedAgentName: session.name,
@@ -486,7 +989,7 @@ export function useOperationalInbox(options: InboxOptions = {}) {
         ),
       );
       toast.success("Control tomado");
-      await reload({ silent: true });
+      scheduleSilentReload();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "No se pudo tomar control");
     } finally {
@@ -495,7 +998,7 @@ export function useOperationalInbox(options: InboxOptions = {}) {
   };
 
   const loadMore = useCallback(async () => {
-    if (!session || loadingMore || !hasMore) return;
+    if (!session?.id || loadingMore || !hasMore) return;
     setLoadingMore(true);
     try {
       const PAGE_SIZE = 40;
@@ -517,7 +1020,7 @@ export function useOperationalInbox(options: InboxOptions = {}) {
     } finally {
       setLoadingMore(false);
     }
-  }, [session, loadingMore, hasMore, options.departmentId, options.agentId, options.status]);
+  }, [session?.id, loadingMore, hasMore, options.departmentId, options.agentId, options.status]);
 
   return {
     session,
@@ -536,6 +1039,7 @@ export function useOperationalInbox(options: InboxOptions = {}) {
     caseTimeline,
     loadCaseSummary,
     loading,
+    loadingThread,
     busy: sending || caseActions.busy,
     reload,
     hasMoreMessages,
@@ -543,23 +1047,72 @@ export function useOperationalInbox(options: InboxOptions = {}) {
     loadOlderMessages,
     loadUntilFound,
     sendReply,
+    sendMedia,
     sendTemplate,
     takeControl,
+    closeConversation,
+    deriveConversation,
     claim: () => (activeCase ? caseActions.claim(activeCase.id) : Promise.resolve(false)),
     assign: (agentUserId: string) =>
       activeCase ? caseActions.assign(activeCase.id, agentUserId) : Promise.resolve(false),
     reassign: (agentUserId: string) =>
       activeCase ? caseActions.reassign(activeCase.id, agentUserId) : Promise.resolve(false),
-    complete: (closeReason?: caseGateway.CloseReason, note?: string) =>
-      activeCase
-        ? caseActions.complete(activeCase.id, closeReason ?? "RESOLVED", note)
-        : Promise.resolve(false),
+    complete: async (closeReason?: caseGateway.CloseReason, note?: string) => {
+      const targetCase = activeCase;
+      if (!targetCase) return false;
+      const ok = await caseActions.complete(targetCase.id, closeReason ?? "RESOLVED", note);
+      if (ok) {
+        invalidatePendingReloads();
+        setConversations((prev) =>
+          prev.map((conversation) =>
+            conversation.id === targetCase.conversationId
+              ? {
+                  ...conversation,
+                  status: "resolved",
+                  activeCaseId: null,
+                  activeCase: conversation.activeCase
+                    ? { ...conversation.activeCase, status: "COMPLETED" }
+                    : undefined,
+                }
+              : conversation,
+          ),
+        );
+        setCases((prev) =>
+          prev.map((c) => (c.id === targetCase.id ? { ...c, status: "COMPLETED" } : c)),
+        );
+        setAutomationState(null);
+        scheduleSilentReload();
+      }
+      return ok;
+    },
     schedule: (scheduledAt: string, scheduleTag?: string, reminderReason?: string) =>
       activeCase
         ? caseActions.schedule(activeCase.id, scheduledAt, scheduleTag, reminderReason)
         : Promise.resolve(false),
-    cancel: (reason: string) =>
-      activeCase ? caseActions.cancel(activeCase.id, reason) : Promise.resolve(false),
+    cancel: async (reason: string) => {
+      const targetCase = activeCase;
+      if (!targetCase) return false;
+      const ok = await caseActions.cancel(targetCase.id, reason);
+      if (ok) {
+        invalidatePendingReloads();
+        setConversations((prev) =>
+          prev.map((conversation) =>
+            conversation.id === targetCase.conversationId
+              ? {
+                  ...conversation,
+                  activeCaseId: null,
+                  activeCase: undefined,
+                }
+              : conversation,
+          ),
+        );
+        setCases((prev) =>
+          prev.map((c) => (c.id === targetCase.id ? { ...c, status: "CANCELLED" } : c)),
+        );
+        scheduleSilentReload();
+      }
+      return ok;
+    },
     transfer: (toDepartmentId: string | undefined, reason: string, toAgentId?: string) =>
       activeCase
         ? caseActions.transfer(activeCase.id, toDepartmentId, reason, toAgentId)

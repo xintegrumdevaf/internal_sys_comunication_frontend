@@ -28,11 +28,27 @@ import {
   Loader2,
   Paperclip,
   SendHorizontal,
+  Image as ImageIcon,
+  Video,
+  File as FileIcon,
+  Mic,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { MessageMediaBody } from "@/modules/conversations/ui/MessageMediaBody";
+import { AgentCapacityMeter } from "@/modules/conversations/ui/AgentCapacityMeter";
+import { TeamCapacityStrip } from "@/modules/conversations/ui/TeamCapacityStrip";
+import { InboxStatusTabs } from "./InboxStatusTabs";
+import { ConversationListItem, ConversationListItemSkeleton } from "./ConversationListItem";
+import { usePreservedListScroll } from "./use-preserved-list-scroll";
+import { useChatAutoScroll } from "./use-chat-auto-scroll";
+import { ChatHeader } from "./ChatHeader";
+import { ChatSearchBar } from "./ChatSearchBar";
+import { ChatMessageItem } from "./ChatMessageItem";
+import { ChatComposer } from "./ChatComposer";
+import { ConversationAvatar, MessageAvatar } from "./ConversationAvatars";
+import { formatDeliveryError } from "./delivery-error";
 import { InboxInternalNoteComposer } from "@/modules/internal-chat/ui/InboxInternalNoteComposer";
 import { CasePanel } from "@/modules/cases/ui/CasePanel";
 import { CaseSummaryDialog } from "@/modules/cases/ui/CaseSummaryDialog";
@@ -41,10 +57,20 @@ import { ScheduleCaseModal } from "@/modules/cases/ui/ScheduleCaseModal";
 import type { CloseReason } from "@/modules/cases/infrastructure/case.gateway";
 import { ZernioSyncControl } from "@/modules/conversations/ui/ZernioSyncControl";
 import { SendTemplateModal } from "@/modules/conversations/ui/SendTemplateModal";
+import { CloseConversationModal } from "@/modules/conversations/ui/CloseConversationModal";
 import { QuickReplyDropdown } from "@/components/chat/QuickReplyDropdown";
 import { useQuickReplyAutocomplete } from "@/hooks/useQuickReplyAutocomplete";
 import { useEmojiInsertion } from "@/hooks/useEmojiInsertion";
 import { EmojiPickerPopover } from "@/components/common/EmojiPickerPopover";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { ZernioSyncStatus } from "@/types/department";
 import { useSlaConfig } from "@/modules/sla/application/use-sla-config";
 import { calculateConversationSla, formatSlaWaitTime } from "@/modules/sla/domain/sla-config";
@@ -52,6 +78,8 @@ import { SlaSettingsModal } from "@/modules/sla/ui/SlaSettingsModal";
 import { ContactDialog } from "@/modules/customers/ui/ContactDialog";
 import { customerGateway } from "@/modules/customers/infrastructure/customer.gateway";
 import type { CustomerDto } from "@/modules/customers/domain/customer";
+import { searchConversations } from "@/modules/conversations/infrastructure/conversation.gateway";
+import { resolveInboxDepartmentScope } from "@/modules/conversations/domain/inbox-department-scope";
 
 import {
   caseStatusLabel,
@@ -63,14 +91,29 @@ import {
   conversationDisplayName,
   conversationStatusLabel,
   formatWaPhone,
+  matchesConversationSearch,
   type ConversationDto,
   type ConversationStatus,
   type MessageAuthor,
+  type MessageDto,
   type MessagePreviewDto,
 } from "@/modules/conversations/domain/conversation";
 import { messageClock, relativeTime, dayLabel } from "@/shared/datetime";
 import { avatarColorFromSeed } from "@/shared/avatar-color";
+import {
+  isCustomerServiceWindowClosed,
+  isWhatsAppSessionWindowError,
+} from "@/modules/conversations/domain/customer-service-window";
 import { useOperationalInbox } from "@/modules/conversations/application/use-operational-inbox";
+import {
+  convertImageToWebpSticker,
+  filesFromClipboard,
+  formatOutboundFileSize,
+  OUTBOUND_MEDIA_RULES,
+  validateOutboundMedia,
+  type OutboundMediaKind,
+} from "@/modules/conversations/domain/outbound-media";
+import { resolvePastedClipboardFile } from "@/modules/conversations/ui/paste-outbound-image";
 import {
   useDepartmentsQuery,
   useDirectoryUsers,
@@ -84,12 +127,31 @@ import { useRealtimeConnected } from "@/modules/realtime/application/use-realtim
 
 export type InboxTab = "open" | "unassigned" | "unattended" | "pending" | "resolved" | "closed";
 
+function pasteTargetBlocksChat(
+  target: EventTarget | null,
+  composer: HTMLTextAreaElement | null,
+): boolean {
+  if (!(target instanceof Node)) return false;
+  if (composer && (target === composer || composer.contains(target))) return false;
+  if (!(target instanceof HTMLElement)) return false;
+  return Boolean(target.closest("input, textarea, select, [contenteditable='true']"));
+}
+
 export type Props = {
   initialDepartmentId?: string;
+  initialAgentId?: string;
   initialConversationId?: string | null;
   initialStatus?: ConversationStatus;
   initialTab?: InboxTab;
   initialFilter?: "unassigned" | "unattended";
+  initialSearch?: string;
+  onClearInitialConversation?: () => void;
+  onFilterChange?: (filters: {
+    departmentId?: string;
+    agentId?: string;
+    tab?: InboxTab;
+    search?: string;
+  }) => void;
 };
 
 const STATUS_TABS: { value: ConversationStatus; label: string }[] = [
@@ -123,139 +185,48 @@ function formatLastMessagePreview(preview: MessagePreviewDto | null | undefined)
   return body;
 }
 
-function initialsFromProfileName(name: string): string {
-  const clean = name.replace(/[^\p{L}\p{N}\s]/gu, "").trim();
-  const target = clean || name;
-  const parts = target.trim().split(/\s+/).filter(Boolean);
-  return (
-    parts
-      .slice(0, 2)
-      .map((p) => p[0]?.toUpperCase() ?? "")
-      .join("") || "?"
-  );
-}
-
-/**
- * WhatsApp no permite obtener la foto de perfil vía la API oficial de Meta
- * (restricción de privacidad — aplica a cualquier negocio, no es una
- * limitación nuestra). Mostramos iniciales del nombre real cuando ya lo
- * conocemos; si no, un ícono genérico — nunca una foto inventada.
- */
-function ConversationAvatar({
-  conversation,
-  size = "size-11",
-}: {
-  conversation: Pick<ConversationDto, "waPhone" | "waProfileName"> & {
-    customerName?: string | null;
-  };
-  size?: string;
-}) {
-  const color = avatarColorFromSeed(conversation.waPhone);
-  const name = conversation.customerName?.trim() || conversation.waProfileName?.trim();
-  return (
-    <div
-      className={`${size} rounded-full grid place-items-center shrink-0 font-bold text-sm ${color.bg} ${color.text}`}
-    >
-      {name ? initialsFromProfileName(name) : <User className="size-1/2" />}
-    </div>
-  );
-}
-
-/**
- * Avatar redondo por mensaje, como en los grupos de WhatsApp: quién habla se
- * identifica por un círculo con su inicial (o un ícono para el asistente),
- * nunca con un ícono suelto metido dentro de la burbuja.
- */
-function MessageAvatar({
-  author,
-  conversation,
-  agentName,
-}: {
-  author: MessageAuthor;
-  conversation: Pick<ConversationDto, "waPhone" | "waProfileName">;
-  agentName?: string | null;
-}) {
-  if (author === "customer") {
-    return <ConversationAvatar conversation={conversation} size="size-7" />;
-  }
-  if (author === "agent") {
-    return (
-      <div className="size-7 rounded-full grid place-items-center shrink-0 bg-primary/15 text-primary font-bold text-[10px]">
-        {agentName ? initialsFromProfileName(agentName) : <UserCheck className="size-3.5" />}
-      </div>
-    );
-  }
-  return (
-    <div className="size-7 rounded-full grid place-items-center shrink-0 bg-emerald-100 text-emerald-700">
-      <Bot className="size-3.5" />
-    </div>
-  );
-}
-
-/**
- * Bandeja unificada estilo Chatwoot/Whaticket: departamento y agente son
- * FILTROS dentro de esta pantalla (no rutas separadas) — ver
- * docs/skills/ui-ux-design-principles.md.
- */
-
-function formatDeliveryError(errorMessage?: string | null) {
-  if (!errorMessage) {
-    return {
-      is24h: false,
-      short: "Fallo de entrega",
-      detail: "Error de entrega en WhatsApp / Meta",
-    };
-  }
-  let raw = errorMessage;
-  try {
-    const parsed = JSON.parse(errorMessage);
-    if (typeof parsed === "object" && parsed !== null) {
-      raw = parsed.explanation || parsed.details || parsed.message || parsed.title || errorMessage;
-      if (parsed.code === 131047 || String(parsed.code) === "131047") {
-        return {
-          is24h: true,
-          short: "Ventana 24h cerrada (Requiere plantilla)",
-          detail:
-            "Han pasado más de 24 horas desde el último mensaje del cliente. WhatsApp exige enviar una plantilla aprobada (Template) para reabrir el chat.",
-        };
-      }
-    }
-  } catch {
-    // Si no es JSON válido, se conserva el errorMessage original como texto plano
-  }
-
-  const lower = raw.toLowerCase();
-  if (
-    lower.includes("131047") ||
-    lower.includes("24 horas") ||
-    lower.includes("24-hour") ||
-    lower.includes("24h") ||
-    lower.includes("re-engagement") ||
-    lower.includes("customer service window") ||
-    lower.includes("template") ||
-    lower.includes("plantilla")
-  ) {
-    return {
-      is24h: true,
-      short: "Ventana 24h cerrada (Requiere plantilla)",
-      detail:
-        "Han pasado más de 24 horas desde el último mensaje del cliente. WhatsApp exige enviar una plantilla aprobada (Template) para reabrir el chat.",
-    };
-  }
-
-  return {
-    is24h: false,
-    short: "Fallo de entrega",
-    detail: raw,
-  };
-}
+const MEDIA_ATTACH_OPTIONS: Array<{
+  kind: OutboundMediaKind;
+  label: string;
+  icon: typeof ImageIcon;
+  bubble: string;
+}> = [
+  {
+    kind: "image",
+    label: "Imagen",
+    icon: ImageIcon,
+    bubble: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
+  },
+  {
+    kind: "video",
+    label: "Video",
+    icon: Video,
+    bubble: "bg-violet-500/15 text-violet-600 dark:text-violet-400",
+  },
+  {
+    kind: "audio",
+    label: "Audio",
+    icon: Mic,
+    bubble: "bg-rose-500/15 text-rose-600 dark:text-rose-400",
+  },
+  {
+    kind: "document",
+    label: "Documento",
+    icon: FileIcon,
+    bubble: "bg-sky-500/15 text-sky-600 dark:text-sky-400",
+  },
+];
 
 export function OperationalInbox({
   initialDepartmentId,
+  initialAgentId,
   initialConversationId,
   initialStatus,
   initialTab,
   initialFilter,
+  initialSearch,
+  onClearInitialConversation,
+  onFilterChange,
 }: Props) {
   const [activeTab, setActiveTab] = useState<InboxTab>(
     initialTab ??
@@ -265,69 +236,119 @@ export function OperationalInbox({
   const { data: departments = [] } = useDepartmentsQuery();
   const directory = useDirectoryUsers();
 
-  const [departmentId, setDepartmentId] = useState<string | undefined>(
-    initialDepartmentId ?? session?.primaryDepartmentId ?? undefined,
-  );
-
   const isSupervisorOrAdmin = isSupervisorSession(session);
+  const [departmentId, setDepartmentId] = useState<string | undefined>(
+    initialDepartmentId ??
+      (!isSupervisorOrAdmin ? session?.primaryDepartmentId : undefined) ??
+      undefined,
+  );
+  const [hasExplicitDepartmentSelection, setHasExplicitDepartmentSelection] = useState(
+    Boolean(initialDepartmentId),
+  );
+  const didInitDefaultDeptRef = useRef(Boolean(initialDepartmentId || departmentId));
 
-  // Para supervisores/admins: ven todas las áreas activas.
-  // Para agentes estándar: ven únicamente sus departamentos asignados.
+  // Para consulta e historial, cualquier usuario autenticado puede ver áreas activas compartidas
+  // además de las propias asignadas (sin bloquear acceso a consultas de contactos/resueltos).
   const visibleDepartments = useMemo(() => {
     if (!session) return [];
-    if (isSupervisorOrAdmin) {
-      return departments.filter((d) => d.active && canAccessDepartment(session, d));
-    }
-    const userDeptIds = new Set(
-      [session.primaryDepartmentId, ...(session.departmentIds ?? [])].filter((id): id is string =>
-        Boolean(id),
-      ),
-    );
-    return departments.filter((d) => d.active && userDeptIds.has(d.id));
-  }, [departments, session, isSupervisorOrAdmin]);
+    return departments.filter((d) => d.active && canAccessDepartment(session, d));
+  }, [departments, session]);
 
-  // Si es un agente estándar, asegurar que departmentId esté acotado a su departamento asignado
+  // En carga inicial, si es agente estándar y aún no eligió filtro manual, partir de su área principal
+  // sin impedir luego elegir "Todas las áreas" o cambiar a otra área para consultar casos.
   useEffect(() => {
-    if (!isSupervisorOrAdmin && session?.primaryDepartmentId) {
-      if (!departmentId || !visibleDepartments.some((d) => d.id === departmentId)) {
-        setDepartmentId(session.primaryDepartmentId);
-      }
+    if (
+      !didInitDefaultDeptRef.current &&
+      !hasExplicitDepartmentSelection &&
+      !isSupervisorOrAdmin &&
+      session?.primaryDepartmentId &&
+      visibleDepartments.some((d) => d.id === session.primaryDepartmentId)
+    ) {
+      didInitDefaultDeptRef.current = true;
+      setDepartmentId(session.primaryDepartmentId);
     }
-  }, [isSupervisorOrAdmin, session?.primaryDepartmentId, departmentId, visibleDepartments]);
+  }, [
+    hasExplicitDepartmentSelection,
+    isSupervisorOrAdmin,
+    session?.primaryDepartmentId,
+    visibleDepartments,
+  ]);
 
-  const [agentFilter, setAgentFilter] = useState<"all" | "mine" | string>("all");
+  const { inboxDepartmentId, searchDepartmentId } = resolveInboxDepartmentScope({
+    selectedDepartmentId: departmentId,
+    hasExplicitSelection: hasExplicitDepartmentSelection,
+    activeTab,
+    isSupervisorOrAdmin,
+  });
 
-  // Filtrar agentes según el departamento activo y el rol del usuario
+  const [agentFilter, setAgentFilter] = useState<"all" | "mine" | string>(initialAgentId ?? "all");
+
+  // Sincronizar estado si cambian los props iniciales por navegación
+  useEffect(() => {
+    if (initialDepartmentId !== undefined) {
+      setDepartmentId(initialDepartmentId);
+      setHasExplicitDepartmentSelection(true);
+    }
+  }, [initialDepartmentId]);
+
+  useEffect(() => {
+    if (initialAgentId !== undefined) {
+      setAgentFilter(initialAgentId);
+    }
+  }, [initialAgentId]);
+
+  useEffect(() => {
+    if (initialTab !== undefined) {
+      setActiveTab(initialTab);
+    }
+  }, [initialTab]);
+
+  const [search, setSearch] = useState(initialSearch ?? "");
+  const [debouncedUrlSearch, setDebouncedUrlSearch] = useState(initialSearch ?? "");
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedUrlSearch(search.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  // Notificar al contenedor para conservar filtros y búsqueda en la URL al recargar con F5
+  useEffect(() => {
+    onFilterChange?.({
+      departmentId,
+      agentId: agentFilter === "all" ? undefined : agentFilter,
+      tab: activeTab,
+      search: debouncedUrlSearch || undefined,
+    });
+  }, [departmentId, agentFilter, activeTab, debouncedUrlSearch, onFilterChange]);
+
+  // Filtrar agentes según el departamento activo en pantalla
   const visibleAgents = useMemo(() => {
     return directory.filter((a) => {
       if (!a.active || a.id === session?.id) return false;
-      if (departmentId) {
-        return a.primaryDepartmentId === departmentId || a.departmentIds.includes(departmentId);
-      }
-      if (!isSupervisorOrAdmin && session) {
-        const myDepts = new Set([session.primaryDepartmentId, ...(session.departmentIds ?? [])]);
+      if (inboxDepartmentId) {
         return (
-          (a.primaryDepartmentId && myDepts.has(a.primaryDepartmentId)) ||
-          a.departmentIds.some((dId) => myDepts.has(dId))
+          a.primaryDepartmentId === inboxDepartmentId || a.departmentIds.includes(inboxDepartmentId)
         );
       }
       return true;
     });
-  }, [directory, session, departmentId, isSupervisorOrAdmin]);
+  }, [directory, session, inboxDepartmentId]);
 
   // Si cambia el departamento y el agente filtrado no pertenece a él, volver a 'all'
   useEffect(() => {
-    if (departmentId && agentFilter !== "all" && agentFilter !== "mine") {
+    if (inboxDepartmentId && agentFilter !== "all" && agentFilter !== "mine") {
       const selectedAgent = directory.find((a) => a.id === agentFilter);
       if (
         selectedAgent &&
-        selectedAgent.primaryDepartmentId !== departmentId &&
-        !selectedAgent.departmentIds.includes(departmentId)
+        selectedAgent.primaryDepartmentId !== inboxDepartmentId &&
+        !selectedAgent.departmentIds.includes(inboxDepartmentId)
       ) {
         setAgentFilter("all");
       }
     }
-  }, [departmentId, agentFilter, directory]);
+  }, [inboxDepartmentId, agentFilter, directory]);
   const backendStatus: ConversationStatus =
     activeTab === "pending"
       ? "pending"
@@ -336,7 +357,45 @@ export function OperationalInbox({
         : activeTab === "closed"
           ? "closed"
           : "open";
-  const [search, setSearch] = useState("");
+  const [deepSearchResults, setDeepSearchResults] = useState<ConversationDto[]>([]);
+  const [isSearchingServer, setIsSearchingServer] = useState(false);
+
+  useEffect(() => {
+    const query = search.trim();
+    if (query.length < 3) {
+      setDeepSearchResults([]);
+      setIsSearchingServer(false);
+      return;
+    }
+
+    let isCurrent = true;
+    setIsSearchingServer(true);
+
+    const timer = setTimeout(async () => {
+      try {
+        const results = await searchConversations(query, {
+          departmentId: searchDepartmentId || undefined,
+          limit: 30,
+        });
+        if (isCurrent) {
+          setDeepSearchResults(results);
+        }
+      } catch {
+        if (isCurrent) {
+          setDeepSearchResults([]);
+        }
+      } finally {
+        if (isCurrent) {
+          setIsSearchingServer(false);
+        }
+      }
+    }, 350);
+
+    return () => {
+      isCurrent = false;
+      clearTimeout(timer);
+    };
+  }, [search, searchDepartmentId]);
 
   const agentIdParam =
     agentFilter === "all" ? undefined : agentFilter === "mine" ? session?.id : agentFilter;
@@ -346,7 +405,7 @@ export function OperationalInbox({
     conversations,
     selected: hookSelected,
     selectedId,
-    setSelectedId,
+    setSelectedId: rawSetSelectedId,
     messages,
     hasMoreMessages,
     loadingOlderMessages,
@@ -358,6 +417,7 @@ export function OperationalInbox({
     caseTimeline,
     loadCaseSummary,
     loading,
+    loadingThread,
     busy,
     reload,
     takeControl,
@@ -373,34 +433,56 @@ export function OperationalInbox({
     diagnoseCase,
     syncBalance,
     sendReply,
+    sendMedia,
     sendTemplate,
+    closeConversation,
+    deriveConversation,
     hasMore,
     loadingMore,
     loadMore,
   } = useOperationalInbox({
-    departmentId,
+    departmentId: inboxDepartmentId,
     agentId: agentIdParam,
     status: "all",
     initialConversationId,
   });
 
-  // Aislamiento estricto de pestaña: la conversación seleccionada solo se muestra si coincide con la pestaña activa
-  const selected = useMemo(() => {
-    if (!hookSelected) return null;
-    if (activeTab === "open") return hookSelected.status === "open" ? hookSelected : null;
-    if (activeTab === "pending") return hookSelected.status === "pending" ? hookSelected : null;
-    if (activeTab === "resolved") return hookSelected.status === "resolved" ? hookSelected : null;
-    if (activeTab === "closed") return hookSelected.status === "closed" ? hookSelected : null;
-    if (activeTab === "unassigned")
-      return hookSelected.status === "open" && !hookSelected.activeCase?.assignedAgentId
-        ? hookSelected
-        : null;
-    if (activeTab === "unattended")
-      return hookSelected.status === "open" && (hookSelected.unreadCount ?? 0) > 0
-        ? hookSelected
-        : null;
-    return hookSelected;
-  }, [hookSelected, activeTab]);
+  const setSelectedId = useCallback(
+    (id: string | null) => {
+      rawSetSelectedId(id);
+      if (initialConversationId && id !== initialConversationId) {
+        onClearInitialConversation?.();
+      }
+    },
+    [rawSetSelectedId, initialConversationId, onClearInitialConversation],
+  );
+
+  const syncedDeepLinkIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!initialConversationId) {
+      syncedDeepLinkIdRef.current = null;
+      return;
+    }
+    if (
+      hookSelected &&
+      hookSelected.id === initialConversationId &&
+      syncedDeepLinkIdRef.current !== initialConversationId
+    ) {
+      syncedDeepLinkIdRef.current = initialConversationId;
+      if (
+        hookSelected.status === "pending" ||
+        hookSelected.status === "resolved" ||
+        hookSelected.status === "closed"
+      ) {
+        setActiveTab(hookSelected.status);
+      }
+    }
+  }, [initialConversationId, hookSelected]);
+
+  // Mantener la conversación abierta mientras el agente esté trabajando en ella,
+  // incluso si en segundo plano cambia de estado (ej. de "pending" a "open" al recibir mensaje).
+  // Solo se limpia explícitamente al cambiar de pestaña (`handleTabChange`) o finalizar (`handleComplete`).
+  const selected = hookSelected;
 
   const [completeModalOpen, setCompleteModalOpen] = useState(false);
   const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
@@ -421,15 +503,110 @@ export function OperationalInbox({
   const handleComplete = async (closeReason?: CloseReason, resolutionNote?: string) => {
     const ok = await complete(closeReason, resolutionNote);
     if (ok !== false) {
-      await reload({ silent: true });
+      // Defer unmounting CasePanel/CompleteCaseModal until Radix Dialog finishes closing
+      // so body pointer-events lock is never orphaned.
+      setTimeout(() => setSelectedId(null), 0);
     }
     return ok;
   };
 
+  const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
+
+  const handleCloseConversation = () => {
+    setCloseConfirmOpen(true);
+  };
+
+  const handleDeriveConversation = async (departmentId: string, reason: string) => {
+    await deriveConversation(departmentId, reason);
+  };
+
+  const confirmCloseConversation = async () => {
+    const ok = await closeConversation();
+    if (ok) {
+      setCloseConfirmOpen(false);
+      setSelectedId(null);
+    }
+  };
+
   const connected = useRealtimeConnected();
   const [draft, setDraft] = useState("");
+  const draftRef = useRef("");
+  const setComposerDraft = useCallback((value: string | ((prev: string) => string)) => {
+    setDraft((prev) => {
+      const next = typeof value === "function" ? value(prev) : value;
+      draftRef.current = next;
+      return next;
+    });
+  }, []);
   const [isAttachMenuOpen, setIsAttachMenuOpen] = useState(false);
   const attachMenuRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const pickKindRef = useRef<OutboundMediaKind>("document");
+  const [pendingAttachment, setPendingAttachment] = useState<{
+    file: File;
+    kind: OutboundMediaKind;
+    previewUrl: string | null;
+  } | null>(null);
+  const [replyingToMessage, setReplyingToMessage] = useState<MessageDto | null>(null);
+  const pendingPreviewUrlRef = useRef<string | null>(null);
+  const attachmentSeqRef = useRef(0);
+
+  useEffect(() => {
+    pendingPreviewUrlRef.current = pendingAttachment?.previewUrl ?? null;
+  }, [pendingAttachment]);
+
+  useEffect(() => {
+    return () => {
+      if (pendingPreviewUrlRef.current) URL.revokeObjectURL(pendingPreviewUrlRef.current);
+    };
+  }, []);
+
+  const clearPendingAttachment = useCallback(() => {
+    setPendingAttachment((current) => {
+      if (current?.previewUrl) URL.revokeObjectURL(current.previewUrl);
+      return null;
+    });
+  }, []);
+
+  const openFilePicker = (kind: OutboundMediaKind) => {
+    pickKindRef.current = kind;
+    const input = fileInputRef.current;
+    if (!input) return;
+    input.accept = OUTBOUND_MEDIA_RULES[kind].accept;
+    input.value = "";
+    setIsAttachMenuOpen(false);
+    input.click();
+  };
+
+  const stageOutboundFile = useCallback((file: File, kind: OutboundMediaKind) => {
+    attachmentSeqRef.current += 1;
+    const check = validateOutboundMedia(file, kind);
+    if (!check.ok) {
+      toast.error(check.message);
+      return false;
+    }
+    const previewUrl = check.kind === "document" ? null : URL.createObjectURL(file);
+    setPendingAttachment((current) => {
+      if (current?.previewUrl) URL.revokeObjectURL(current.previewUrl);
+      return { file, kind: check.kind, previewUrl };
+    });
+    return true;
+  }, []);
+
+  const handlePickedFile = async (list: FileList | null) => {
+    const file = list?.[0];
+    if (!file) return;
+    if (pickKindRef.current === "sticker") {
+      try {
+        const converted = await convertImageToWebpSticker(file);
+        stageOutboundFile(converted, "sticker");
+        return;
+      } catch {
+        // fallback to original file if conversion fails
+      }
+    }
+    stageOutboundFile(file, pickKindRef.current);
+  };
 
   useEffect(() => {
     if (!isAttachMenuOpen) return;
@@ -448,7 +625,26 @@ export function OperationalInbox({
     inputRef: chatInputRef,
     containerRef: emojiContainerRef,
     insertEmoji,
-  } = useEmojiInsertion<HTMLTextAreaElement>(draft, setDraft);
+  } = useEmojiInsertion<HTMLTextAreaElement>(draft, setComposerDraft);
+
+  const stagePastedFile = useCallback(
+    async (file: File, hasMore: boolean) => {
+      const seq = ++attachmentSeqRef.current;
+      const resolved = await resolvePastedClipboardFile(file);
+      if (seq !== attachmentSeqRef.current) return;
+      if (!resolved.ok) {
+        toast.error(resolved.message);
+        return;
+      }
+      const staged = stageOutboundFile(resolved.file, resolved.kind);
+      if (!staged) return;
+      if (hasMore) {
+        toast.info("Solo se adjunta el primer archivo. El chat envía un archivo a la vez.");
+      }
+      chatInputRef.current?.focus();
+    },
+    [chatInputRef, stageOutboundFile],
+  );
 
   const adjustTextareaHeight = useCallback(() => {
     const el = chatInputRef.current;
@@ -483,7 +679,7 @@ export function OperationalInbox({
     conversationId: selectedId ?? undefined,
     onSelect: (interpolatedText) => {
       const normalized = interpolatedText.replace(/\\n/g, "\n").replace(/\r\n/g, "\n");
-      setDraft((prev) => {
+      setComposerDraft((prev) => {
         const slashIndex = prev.lastIndexOf("/");
         if (slashIndex !== -1) {
           return prev.slice(0, slashIndex) + normalized;
@@ -502,7 +698,18 @@ export function OperationalInbox({
   });
 
   const [summaryOpen, setSummaryOpen] = useState(false);
-  const messagesScrollRef = useRef<HTMLDivElement>(null);
+  const {
+    scrollRef: messagesScrollRef,
+    contentRef: messagesContentRef,
+    onScroll: handleMessagesScroll,
+    stickToBottom: stickMessagesToBottom,
+  } = useChatAutoScroll({
+    conversationId: selectedId,
+    messageCount: messages.length,
+    firstMessageId: messages[0]?.id,
+    lastMessageId: messages[messages.length - 1]?.id,
+    extraKey: `${activeCase?.status ?? selected?.status ?? ""}:${automationState?.enabled ?? ""}`,
+  });
 
   const [currentSyncStatus, setCurrentSyncStatus] = useState<ZernioSyncStatus | null>(null);
   const [syncCompletedBanner, setSyncCompletedBanner] = useState<{
@@ -555,55 +762,80 @@ export function OperationalInbox({
   const [detailsOverride, setDetailsOverride] = useState<boolean | null>(null);
   const [mobileDetailsOpen, setMobileDetailsOpen] = useState(false);
   const [isTemplateModalOpen, setIsTemplateModalOpen] = useState(false);
+  const [contactDialogOpen, setContactDialogOpen] = useState(false);
   useEffect(() => {
     setDetailsOverride(null);
     setMobileDetailsOpen(false);
+    setContactDialogOpen(false);
+    setSummaryOpen(false);
+    setIsTemplateModalOpen(false);
+    setCloseConfirmOpen(false);
+    setCompleteModalOpen(false);
+    setScheduleModalOpen(false);
   }, [selectedId]);
-  const detailsOpen = detailsOverride ?? Boolean(activeCase);
+  const detailsOpen = detailsOverride ?? Boolean(activeCase || selected?.activeCase);
 
-  const [selectedCustomer, setSelectedCustomer] = useState<CustomerDto | null>(null);
-  const [contactDialogOpen, setContactDialogOpen] = useState(false);
+  const [customerEntry, setCustomerEntry] = useState<{
+    conversationId: string;
+    customer: CustomerDto | null;
+  } | null>(null);
+  const selectedCustomer =
+    selectedId && customerEntry?.conversationId === selectedId ? customerEntry.customer : null;
   const [, setLoadingContact] = useState(false);
 
   const selectedPhone = selected?.waPhone;
   useEffect(() => {
-    let active = true;
-    if (!selectedPhone) {
-      setSelectedCustomer(null);
+    if (!selectedId || !selectedPhone) {
       return;
     }
+    const targetConversationId = selectedId;
+    const controller = new AbortController();
+    let active = true;
+
     customerGateway
-      .list({ search: selectedPhone, limit: 1 })
+      .list({ search: selectedPhone, limit: 5 }, { signal: controller.signal })
       .then((res) => {
         if (!active) return;
-        const found = res.data?.find(
-          (c) => c.waPhone?.replace(/\D/g, "") === selectedPhone.replace(/\D/g, ""),
-        );
-        setSelectedCustomer(found ?? null);
+        const normalizedTarget = selectedPhone.replace(/\D/g, "");
+        const found = res.data?.find((c) => c.waPhone?.replace(/\D/g, "") === normalizedTarget);
+        setCustomerEntry({
+          conversationId: targetConversationId,
+          customer: found ?? null,
+        });
       })
       .catch(() => {
-        if (active) setSelectedCustomer(null);
+        if (active) {
+          setCustomerEntry({
+            conversationId: targetConversationId,
+            customer: null,
+          });
+        }
       });
 
     return () => {
       active = false;
+      controller.abort();
     };
-  }, [selectedPhone]);
+  }, [selectedId, selectedPhone]);
 
   const handleOpenContact = async () => {
     if (!selected) return;
+    const targetConversationId = selected.id;
+    const targetPhone = selected.waPhone;
     if (selectedCustomer) {
       setContactDialogOpen(true);
       return;
     }
     setLoadingContact(true);
     try {
-      const res = await customerGateway.list({ search: selected.waPhone, limit: 1 });
-      const found = res.data?.find(
-        (c) => c.waPhone?.replace(/\D/g, "") === selected.waPhone.replace(/\D/g, ""),
-      );
+      const res = await customerGateway.list({ search: targetPhone, limit: 5 });
+      const normalizedTarget = targetPhone.replace(/\D/g, "");
+      const found = res.data?.find((c) => c.waPhone?.replace(/\D/g, "") === normalizedTarget);
       if (found) {
-        setSelectedCustomer(found);
+        setCustomerEntry({
+          conversationId: targetConversationId,
+          customer: found,
+        });
       }
       setContactDialogOpen(true);
     } catch {
@@ -634,22 +866,46 @@ export function OperationalInbox({
 
   const openCount = openConversations.length;
 
+  const isConversationHumanUnassigned = useCallback((c: ConversationDto): boolean => {
+    if (c.status !== "open") return false;
+    const isTerminal =
+      c.activeCase?.status === "COMPLETED" ||
+      c.activeCase?.status === "EXPIRED" ||
+      c.activeCase?.status === "CANCELLED";
+    if (!c.activeCase || isTerminal) return false;
+
+    const isHuman =
+      !c.activeCase.automationEnabled ||
+      c.activeCase.status === "HUMAN_ACTIVE" ||
+      c.activeCase.status === "ESCALATED";
+
+    return isHuman && !c.activeCase.assignedAgentId;
+  }, []);
+
   const unassignedCount = useMemo(
-    () => openConversations.filter((c) => !c.activeCase?.assignedAgentId).length,
-    [openConversations],
+    () => openConversations.filter(isConversationHumanUnassigned).length,
+    [openConversations, isConversationHumanUnassigned],
   );
 
   const unattendedCount = useMemo(
     () =>
       openConversations.filter(
-        (c) => (c.unreadCount ?? 0) > 0 || calculateConversationSla(c, slaConfig).isBreached,
+        (c) =>
+          !calculateConversationSla(c, slaConfig).isPaused &&
+          ((c.unreadCount ?? 0) > 0 || calculateConversationSla(c, slaConfig).isBreached),
       ).length,
     [openConversations, slaConfig],
   );
 
+  const isConversationWaiting = useCallback((c: ConversationDto): boolean => {
+    return (
+      c.status === "pending" || (c.status === "open" && c.activeCase?.status === "WAITING_USER")
+    );
+  }, []);
+
   const pendingCount = useMemo(
-    () => conversations.filter((c) => c.status === "pending").length,
-    [conversations],
+    () => conversations.filter(isConversationWaiting).length,
+    [conversations, isConversationWaiting],
   );
 
   const resolvedCount = useMemo(
@@ -667,16 +923,18 @@ export function OperationalInbox({
     if (activeTab === "open") {
       list = openConversations;
     } else if (activeTab === "unassigned") {
-      // Estrictamente abiertas y sin agente asignado
-      list = openConversations.filter((c) => !c.activeCase?.assignedAgentId);
+      // Estrictamente abiertas y esperando asignación humana
+      list = openConversations.filter(isConversationHumanUnassigned);
     } else if (activeTab === "unattended") {
-      // Estrictamente abiertas con cliente en espera o SLA vencido
+      // Estrictamente abiertas con cliente en espera o SLA vencido (excluye casos con SLA pausado)
       list = openConversations.filter(
-        (c) => (c.unreadCount ?? 0) > 0 || calculateConversationSla(c, slaConfig).isBreached,
+        (c) =>
+          !calculateConversationSla(c, slaConfig).isPaused &&
+          ((c.unreadCount ?? 0) > 0 || calculateConversationSla(c, slaConfig).isBreached),
       );
     } else if (activeTab === "pending") {
-      // Casos en pausa, agendados o esperando respuesta del cliente
-      list = conversations.filter((c) => c.status === "pending");
+      // Casos en pausa, agendados por asesor o esperando respuesta del cliente con IA (WAITING_USER)
+      list = conversations.filter(isConversationWaiting);
     } else if (activeTab === "resolved") {
       list = conversations.filter((c) => c.status === "resolved");
     } else if (activeTab === "closed") {
@@ -687,16 +945,64 @@ export function OperationalInbox({
       list = list.filter((c) => calculateConversationSla(c, slaConfig).isBreached);
     }
     if (agentFilter === "unassigned") {
-      list = list.filter((c) => !c.activeCase?.assignedAgentId);
+      list = list.filter(isConversationHumanUnassigned);
     }
-    const q = search.trim().toLowerCase();
-    if (!q) return list;
-    return list.filter(
-      (c) =>
-        c.waPhone.toLowerCase().includes(q) ||
-        (c.lastMessagePreview?.body ?? "").toLowerCase().includes(q),
-    );
-  }, [conversations, openConversations, activeTab, slaAlertsOnly, slaConfig, agentFilter, search]);
+    if (!search.trim()) return list;
+
+    // 1. Filtrado instantáneo en memoria para la bandeja actual
+    const inMemoryMatches = list.filter((c) => {
+      const attendedName =
+        c.lastAttendedBy?.agentName?.trim() ||
+        (c.lastAttendedBy?.agentId
+          ? c.lastAttendedBy.agentId === session?.id
+            ? session?.name || "Tú"
+            : directory.find((a) => a.id === c.lastAttendedBy?.agentId)?.name
+          : null);
+      return matchesConversationSearch(c, search, { attendedName });
+    });
+
+    if (search.trim().length < 3 || deepSearchResults.length === 0) {
+      return inMemoryMatches;
+    }
+
+    // 2. Combinación con resultados de búsqueda profunda desde PostgreSQL
+    const serverMap = new Map<string, ConversationDto>();
+    for (const item of deepSearchResults) {
+      serverMap.set(item.id, item);
+    }
+
+    const inMemoryIds = new Set(inMemoryMatches.map((c) => c.id));
+
+    // Si la conversación ya está en memoria, enriquecerla con matchedMessage si el servidor lo encontró
+    const enrichedInMemory = inMemoryMatches.map((c) => {
+      const serverMatch = serverMap.get(c.id);
+      if (serverMatch?.matchedMessage) {
+        return { ...c, matchedMessage: serverMatch.matchedMessage };
+      }
+      return c;
+    });
+
+    // Conversaciones adicionales encontradas en el historial de la base de datos
+    const extraMatches = deepSearchResults.filter((c) => !inMemoryIds.has(c.id));
+
+    return [...enrichedInMemory, ...extraMatches];
+  }, [
+    conversations,
+    openConversations,
+    activeTab,
+    slaAlertsOnly,
+    slaConfig,
+    agentFilter,
+    search,
+    session,
+    directory,
+    deepSearchResults,
+    isConversationWaiting,
+  ]);
+
+  // Un chat nuevo reordena la lista. Sin esto el scroll vuelve a 0 y el agente
+  // pierde la fila que estaba mirando. Si ya estaba arriba, se queda arriba.
+  const conversationListScroll = usePreservedListScroll(filteredConversations);
 
   const handleTabChange = (newTab: InboxTab) => {
     setActiveTab(newTab);
@@ -788,37 +1094,121 @@ export function OperationalInbox({
   const assignedAgentName = useMemo(() => {
     if (activeCase?.assignedAgentName) return activeCase.assignedAgentName;
     if (selected?.activeCase?.assignedAgentName) return selected.activeCase.assignedAgentName;
-    const agentId = activeCase?.assignedAgentId || selected?.activeCase?.assignedAgentId;
-    if (!agentId) return null;
-    if (session && agentId === session.id) return session.name || "Tú";
-    return (
-      directory.find((a) => a.id === agentId)?.name ??
-      (selected?.activeCase?.departmentId ? "Agente de Área" : "Agente Asignado")
-    );
-  }, [activeCase, selected?.activeCase, directory, session]);
+    const activeAgentId = activeCase?.assignedAgentId || selected?.activeCase?.assignedAgentId;
+    if (activeAgentId) {
+      if (session && activeAgentId === session.id) return session.name || "Tú";
+      return (
+        directory.find((a) => a.id === activeAgentId)?.name ??
+        (selected?.activeCase?.departmentId ? "Agente de Área" : "Agente Asignado")
+      );
+    }
+    // Solo para conversaciones resueltas o cerradas históricas, mostrar quién la atendió por última vez
+    if (selected && (selected.status === "resolved" || selected.status === "closed")) {
+      if (selected.lastAttendedBy?.agentName) return selected.lastAttendedBy.agentName;
+      if (selected.lastAttendedBy?.agentId) {
+        if (session && selected.lastAttendedBy.agentId === session.id) return session.name || "Tú";
+        return directory.find((a) => a.id === selected.lastAttendedBy?.agentId)?.name ?? null;
+      }
+    }
+    return null;
+  }, [
+    activeCase?.assignedAgentName,
+    activeCase?.assignedAgentId,
+    selected?.activeCase?.assignedAgentName,
+    selected?.activeCase?.assignedAgentId,
+    selected?.activeCase?.departmentId,
+    selected?.status,
+    selected?.lastAttendedBy,
+    directory,
+    session,
+  ]);
+
+  const draftsByConvRef = useRef<Record<string, string>>({});
+  const prevSelectedIdRef = useRef<string | null>(null);
 
   useEffect(() => {
-    setDraft("");
+    if (selectedId) {
+      draftsByConvRef.current[selectedId] = draft;
+    }
+  }, [draft, selectedId]);
+
+  useEffect(() => {
+    if (prevSelectedIdRef.current === selectedId) return;
+    prevSelectedIdRef.current = selectedId;
+    setComposerDraft(selectedId ? (draftsByConvRef.current[selectedId] ?? "") : "");
     setIsEmojiOpen(false);
     setIsAttachMenuOpen(false);
+    clearPendingAttachment();
+    setReplyingToMessage(null);
     adjustTextareaHeight();
-  }, [selectedId, setIsEmojiOpen, adjustTextareaHeight]);
+  }, [selectedId, setIsEmojiOpen, adjustTextareaHeight, clearPendingAttachment, setComposerDraft]);
 
-  useEffect(() => {
-    const el = messagesScrollRef.current;
-    if (!el) return;
-    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
-  }, [messages.length, selectedId]);
+  const scrollToMessage = useCallback((messageId: string) => {
+    const el = document.getElementById(`msg-${messageId}`);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      el.classList.add(
+        "ring-2",
+        "ring-emerald-500",
+        "dark:ring-emerald-400",
+        "rounded-2xl",
+        "transition-all",
+      );
+      setTimeout(() => {
+        el.classList.remove("ring-2", "ring-emerald-500", "dark:ring-emerald-400", "rounded-2xl");
+      }, 2000);
+    }
+  }, []);
+
+  const focusComposer = () => {
+    const el = chatInputRef.current;
+    if (!el || el.disabled) return;
+    if (document.activeElement !== el) el.focus();
+  };
 
   const handleSend = async () => {
-    const body = draft.trim();
+    const replyOptions = replyingToMessage ? { replyToMessageId: replyingToMessage.id } : undefined;
+    if (replyingToMessage) {
+      setReplyingToMessage(null);
+    }
+    if (pendingAttachment) {
+      const caption = draftRef.current.trim();
+      const snapshot = pendingAttachment;
+      setPendingAttachment((current) => {
+        if (current?.file !== snapshot.file) return current;
+        if (current.previewUrl) URL.revokeObjectURL(current.previewUrl);
+        return null;
+      });
+      if (draftRef.current.trim() === caption) {
+        if (selectedId) delete draftsByConvRef.current[selectedId];
+        setComposerDraft("");
+        if (chatInputRef.current) chatInputRef.current.style.height = "auto";
+      }
+      focusComposer();
+      stickMessagesToBottom();
+      await sendMedia(snapshot.file, snapshot.kind, caption, replyOptions);
+      focusComposer();
+      return;
+    }
+    const body = draftRef.current.trim();
     if (!body) return;
-    setDraft("");
+    if (selectedId) {
+      delete draftsByConvRef.current[selectedId];
+    }
+    setComposerDraft("");
     if (chatInputRef.current) {
       chatInputRef.current.style.height = "auto";
     }
-    const ok = await sendReply(body);
-    if (!ok) setDraft(body);
+    focusComposer();
+    stickMessagesToBottom();
+    const ok = await sendReply(body, replyOptions);
+    if (!ok && !draftRef.current.trim()) {
+      if (selectedId) {
+        draftsByConvRef.current[selectedId] = body;
+      }
+      setComposerDraft(body);
+    }
+    focusComposer();
   };
 
   const canWriteCase =
@@ -829,26 +1219,7 @@ export function OperationalInbox({
       session?.role === "manager" ||
       session?.role === "admin");
 
-  const is24hWindowClosed = useMemo(() => {
-    const hasRecent24hFailure = messages.some(
-      (m) => m.status === "failed" && formatDeliveryError(m.errorMessage).is24h,
-    );
-    if (hasRecent24hFailure) return true;
-
-    const customerMessages = messages.filter(
-      (m) => m.author === "customer" || m.direction === "inbound",
-    );
-    if (customerMessages.length === 0) {
-      return true;
-    }
-    const lastCustomerMsg = customerMessages[customerMessages.length - 1];
-    if (lastCustomerMsg) {
-      const diffMs = Date.now() - new Date(lastCustomerMsg.createdAt).getTime();
-      const diffHours = diffMs / (1000 * 60 * 60);
-      return diffHours >= 24;
-    }
-    return false;
-  }, [messages]);
+  const is24hWindowClosed = useMemo(() => isCustomerServiceWindowClosed(messages), [messages]);
 
   const isAssignedToMe = Boolean(
     activeCase?.assignedAgentId && activeCase.assignedAgentId === session?.id,
@@ -859,12 +1230,45 @@ export function OperationalInbox({
   const showClaim =
     Boolean(activeCase) &&
     !activeCase?.assignedAgentId &&
-    (activeCase?.status === "ESCALATED" || activeCase?.status === "HUMAN_ACTIVE");
+    (activeCase?.status === "ESCALATED" ||
+      activeCase?.status === "HUMAN_ACTIVE" ||
+      activeCase?.automation?.enabled === false);
+
+  const isClosedRecord = Boolean(
+    selected &&
+    (selected.status === "resolved" || selected.status === "closed") &&
+    (!activeCase ||
+      activeCase.status === "COMPLETED" ||
+      activeCase.status === "EXPIRED" ||
+      activeCase.status === "CANCELLED"),
+  );
 
   const isAutomationActive = useMemo(() => {
+    // Si la conversación o el caso están finalizados/cerrados, no hay automatización activa:
+    if (isClosedRecord) {
+      return false;
+    }
+    if (selected && (selected.status === "resolved" || selected.status === "closed")) {
+      return false;
+    }
+    if (
+      activeCase &&
+      (activeCase.status === "COMPLETED" ||
+        activeCase.status === "CANCELLED" ||
+        activeCase.status === "EXPIRED")
+    ) {
+      return false;
+    }
+
     // Si no hay caso activo (conversación nueva, sin flujo activo o vacía),
     // la IA no está respondiendo y el agente puede escribir directamente:
-    if (!activeCase && !selected?.activeCase) {
+    const isTerminalCase = (status?: string) =>
+      status === "COMPLETED" || status === "CANCELLED" || status === "EXPIRED";
+
+    if (
+      (!activeCase || isTerminalCase(activeCase.status)) &&
+      (!selected?.activeCase || isTerminalCase(selected.activeCase.status))
+    ) {
       return false;
     }
 
@@ -888,11 +1292,101 @@ export function OperationalInbox({
 
     // Por defecto, toda conversación con caso activo no tomado por un humano está en manos del Asistente IA
     return true;
-  }, [activeCase, selected?.activeCase, automationState]);
+  }, [activeCase, selected?.activeCase, selected?.status, automationState, isClosedRecord]);
+
+  const closedByName = useMemo(() => {
+    if (!isClosedRecord) return null;
+    const ctx = activeCase?.context as Record<string, unknown> | undefined;
+    if (ctx?.closedByAgentName && typeof ctx.closedByAgentName === "string") {
+      return ctx.closedByAgentName;
+    }
+    if (selected?.lastAttendedBy?.agentName?.trim()) {
+      return selected.lastAttendedBy.agentName.trim();
+    }
+    if (selected?.lastAttendedBy?.agentId) {
+      if (selected.lastAttendedBy.agentId === session?.id) return "Tú";
+      const found = directory.find((a) => a.id === selected.lastAttendedBy?.agentId);
+      if (found?.name) return found.name;
+    }
+    if (activeCase?.assignedAgentName?.trim()) {
+      return activeCase.assignedAgentName.trim();
+    }
+    if (activeCase?.assignedAgentId) {
+      if (activeCase.assignedAgentId === session?.id) return "Tú";
+      const found = directory.find((a) => a.id === activeCase.assignedAgentId);
+      if (found?.name) return found.name;
+    }
+    return assignedAgentName ?? null;
+  }, [isClosedRecord, activeCase, selected, directory, session, assignedAgentName]);
+
+  const closedReasonLabel = useMemo(() => {
+    const ctx = activeCase?.context as Record<string, unknown> | undefined;
+    if (ctx?.closeReason === "CLIENT_NO_RESPONSE") return "Cliente no respondió";
+    return "Resuelto";
+  }, [activeCase]);
+
+  const closedAtFormatted = useMemo(() => {
+    const ctx = activeCase?.context as Record<string, unknown> | undefined;
+    const rawDate =
+      ctx?.closedAt ||
+      (activeCase?.status === "COMPLETED" ? activeCase.lastActivityAt : null) ||
+      selected?.updatedAt;
+    if (!rawDate) return null;
+    try {
+      return new Date(String(rawDate)).toLocaleString("es-EC", {
+        dateStyle: "short",
+        timeStyle: "short",
+      });
+    } catch {
+      return null;
+    }
+  }, [activeCase, selected]);
+
+  const closedResolutionNote = useMemo(() => {
+    const ctx = activeCase?.context as Record<string, unknown> | undefined;
+    return typeof ctx?.resolutionNote === "string" ? ctx.resolutionNote : null;
+  }, [activeCase]);
 
   const alreadyInControl = activeCase?.status === "HUMAN_ACTIVE" && isAssignedToMe;
   const showTakeControl = isAutomationActive && canWriteCase && !showClaim && !alreadyInControl;
   const readOnly = Boolean(activeCase) && !canWriteCase;
+
+  const pasteGuardRef = useRef<{ active: boolean; blockedReason: string | null }>({
+    active: false,
+    blockedReason: null,
+  });
+  pasteGuardRef.current = {
+    active: Boolean(selected),
+    blockedReason: !selected
+      ? null
+      : readOnly
+        ? "Esta conversación está asignada a otro agente."
+        : isAutomationActive
+          ? "Toma el control manual para pegar un archivo."
+          : null,
+  };
+
+  useEffect(() => {
+    const onPaste = (event: ClipboardEvent) => {
+      if (!pasteGuardRef.current.active) return;
+      if (pasteTargetBlocksChat(event.target, chatInputRef.current)) return;
+      const dialogOpen = document.querySelector(
+        "[role='dialog'][data-state='open'], [role='alertdialog'][data-state='open']",
+      );
+      if (dialogOpen) return;
+      const files = filesFromClipboard(event.clipboardData);
+      if (files.length === 0) return;
+      event.preventDefault();
+      const blockedReason = pasteGuardRef.current.blockedReason;
+      if (blockedReason) {
+        toast.error(blockedReason);
+        return;
+      }
+      void stagePastedFile(files[0], files.length > 1);
+    };
+    document.addEventListener("paste", onPaste);
+    return () => document.removeEventListener("paste", onPaste);
+  }, [chatInputRef, stagePastedFile]);
 
   let lastRenderedDay = "";
   let lastRenderedSender = "";
@@ -900,7 +1394,7 @@ export function OperationalInbox({
   const isSyncRunning = currentSyncStatus?.status === "running";
 
   return (
-    <div className="flex flex-col gap-4 h-full flex-1 min-h-0 animate-fade-up">
+    <div className="flex flex-col gap-4 h-full flex-1 min-h-0 min-w-0 max-w-full animate-fade-up">
       {/* Banner de Sincronización en Ejecución con Barra de Progreso y Porcentaje */}
       {isSyncRunning && (
         <div className="p-3.5 rounded-xl bg-primary/10 border border-primary/30 text-primary flex items-center justify-between gap-3 animate-pulse shadow-xs">
@@ -960,337 +1454,252 @@ export function OperationalInbox({
         </div>
       )}
 
-      {/* Barra de filtros: departamento y agente son opciones aquí, no pantallas separadas */}
+      {/* Barra de filtros unificada y compacta */}
       <div
-        className={`bg-card border border-border rounded-xl p-3 sm:p-4 space-y-3 shrink-0 shadow-xs ${
+        className={`bg-card border border-border rounded-xl p-2 sm:p-2.5 shrink-0 shadow-xs ${
           selectedId ? "hidden lg:block" : "block"
         }`}
       >
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex rounded-lg bg-background border border-border p-0.5 gap-1 overflow-x-auto max-w-full">
-            {[
-              { value: "open" as InboxTab, label: "Abiertas", badge: openCount },
-              {
-                value: "unassigned" as InboxTab,
-                label: "En cola",
-                badge: unassignedCount,
-                badgeColor: "bg-amber-500/20 text-amber-700 dark:text-amber-300",
-              },
-              {
-                value: "unattended" as InboxTab,
-                label: "Demoradas",
-                badge: unattendedCount,
-                badgeColor: "bg-rose-500/20 text-rose-700 dark:text-rose-300",
-              },
-              {
-                value: "pending" as InboxTab,
-                label: "En espera",
-                badge: pendingCount,
-                badgeColor: "bg-sky-500/15 text-sky-700 dark:text-sky-300",
-              },
-              {
-                value: "resolved" as InboxTab,
-                label: "Resueltas",
-                badge: resolvedCount,
-                badgeColor: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
-              },
-              { value: "closed" as InboxTab, label: "Cerradas", badge: closedCount },
-            ].map((tab) => {
-              const isActive = activeTab === tab.value;
-              return (
-                <button
-                  key={tab.value}
-                  type="button"
-                  onClick={() => handleTabChange(tab.value)}
-                  className={`px-3 py-1.5 rounded-md text-[11px] font-bold transition-all flex items-center gap-1.5 shrink-0 cursor-pointer ${
-                    isActive
-                      ? "bg-primary text-primary-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground hover:bg-foreground/5"
-                  }`}
-                >
-                  <span>{tab.label}</span>
-                  {tab.badge != null && tab.badge > 0 && (
-                    <span
-                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold ${
-                        isActive
-                          ? "bg-primary-foreground/20 text-primary-foreground"
-                          : (tab.badgeColor ?? "bg-muted text-foreground")
-                      }`}
-                    >
-                      {tab.badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-          <div className="relative flex-1 min-w-[200px]">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar por teléfono o mensaje..."
-              className="w-full pl-9 pr-3 py-2 bg-background border border-border rounded-lg text-xs outline-none focus:ring-2 focus:ring-primary/20"
-            />
-          </div>
-          <ZernioSyncControl />
-        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {/* Categorías de conversación */}
+          <InboxStatusTabs
+            activeTab={activeTab}
+            onTabChange={handleTabChange}
+            openCount={openCount}
+            unassignedCount={unassignedCount}
+            unattendedCount={unattendedCount}
+            pendingCount={pendingCount}
+            resolvedCount={resolvedCount}
+            closedCount={closedCount}
+          />
 
-        <div className="flex flex-wrap items-center gap-2.5 pt-1 border-t border-border/60">
-          <div className="flex items-center gap-1.5 shrink-0">
-            <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-              Área:
-            </span>
-            <select
-              value={departmentId ?? "all"}
-              onChange={(e) =>
-                setDepartmentId(e.target.value === "all" ? undefined : e.target.value)
-              }
-              className="text-[11px] px-3 py-1 rounded-full bg-background ring-1 ring-border font-semibold outline-none focus:ring-2 focus:ring-primary/20 max-w-[180px] truncate cursor-pointer"
-            >
-              {isSupervisorOrAdmin && <option value="all">Todas las áreas</option>}
-              {visibleDepartments.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-              Agente:
-            </span>
-            <select
-              value={agentFilter}
-              onChange={(e) => setAgentFilter(e.target.value)}
-              className="text-[11px] px-3 py-1 rounded-full bg-background ring-1 ring-border font-semibold outline-none focus:ring-2 focus:ring-primary/20 max-w-[180px] truncate cursor-pointer"
-            >
-              <option value="all">Todos los agentes</option>
-              <option value="mine">Mis conversaciones</option>
-              <option value="unassigned">Sin asignar (En cola)</option>
-              {visibleAgents.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setSlaAlertsOnly(!slaAlertsOnly)}
-            className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer shrink-0 ml-auto ${
-              slaAlertsOnly
-                ? "bg-danger text-white shadow-xs"
-                : breachedSlaCount > 0
-                  ? "bg-danger/10 text-danger ring-1 ring-danger/30 hover:bg-danger/20 animate-pulse"
-                  : "bg-background text-muted-foreground ring-1 ring-border hover:bg-foreground/5"
-            }`}
-            title={
-              breachedSlaCount > 0
-                ? `${breachedSlaCount} conversaciones con SLA vencido`
-                : "Sin alertas de SLA activas"
-            }
-          >
-            <ShieldAlert className="size-3.5" />
-            <span>Alertas SLA</span>
-            {breachedSlaCount > 0 && (
-              <span className="ml-1 px-1.5 py-0.2 rounded-full bg-white/20 text-[10px] font-mono">
-                {breachedSlaCount}
+          {/* Filtros operativos y acciones */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex items-center gap-1 shrink-0">
+              <span className="hidden 2xl:inline text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+                Área:
               </span>
-            )}
-          </button>
+              <Select
+                value={inboxDepartmentId ?? "all"}
+                onValueChange={(val) => {
+                  setHasExplicitDepartmentSelection(true);
+                  setDepartmentId(val === "all" ? undefined : val);
+                }}
+              >
+                <SelectTrigger
+                  aria-label="Filtrar por área"
+                  title="Filtrar por área"
+                  className="h-8 px-2.5 text-xs min-w-[126px] max-w-[165px] bg-background"
+                >
+                  <SelectValue placeholder="Todas las áreas" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todas las áreas</SelectItem>
+                  {visibleDepartments.map((d) => (
+                    <SelectItem key={d.id} value={d.id}>
+                      {d.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex items-center gap-1 shrink-0">
+              <span className="hidden 2xl:inline text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+                Agente:
+              </span>
+              <Select value={agentFilter} onValueChange={(val) => setAgentFilter(val)}>
+                <SelectTrigger
+                  aria-label="Filtrar por agente"
+                  title="Filtrar por agente"
+                  className="h-8 px-2.5 text-xs min-w-[136px] max-w-[170px] bg-background"
+                >
+                  <SelectValue placeholder="Todos los agentes" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todos los agentes</SelectItem>
+                  <SelectItem value="mine">Mis conversaciones</SelectItem>
+                  <SelectItem value="unassigned">Sin asignar (En cola)</SelectItem>
+                  {visibleAgents.map((a) => (
+                    <SelectItem key={a.id} value={a.id}>
+                      {a.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setSlaAlertsOnly(!slaAlertsOnly)}
+              className={`px-2 py-1 rounded-full text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap ${
+                slaAlertsOnly
+                  ? "bg-danger text-white shadow-xs"
+                  : breachedSlaCount > 0
+                    ? "bg-danger/10 text-danger ring-1 ring-danger/30 hover:bg-danger/20 animate-pulse"
+                    : "bg-background text-muted-foreground ring-1 ring-border hover:bg-foreground/5"
+              }`}
+              title={
+                breachedSlaCount > 0
+                  ? `${breachedSlaCount} conversaciones con SLA vencido`
+                  : "Sin alertas de SLA activas"
+              }
+            >
+              <ShieldAlert className="size-3.5 shrink-0" />
+              <span>Alertas SLA</span>
+              {breachedSlaCount > 0 && (
+                <span className="px-1.5 py-0 leading-4 rounded-full bg-white/20 text-[10px] font-mono tabular-nums">
+                  {breachedSlaCount}
+                </span>
+              )}
+            </button>
+
+            <ZernioSyncControl />
+          </div>
         </div>
+
+        {isSupervisorOrAdmin &&
+          agentFilter !== "mine" &&
+          (agentFilter === "all" || agentFilter === "unassigned") && (
+            <TeamCapacityStrip
+              conversations={conversations}
+              departments={departments}
+              agents={directory}
+              selectedDepartmentId={inboxDepartmentId}
+              onSelectAgent={(id) => setAgentFilter(id)}
+            />
+          )}
       </div>
 
-      <section className="grid grid-cols-12 gap-4 flex-1 min-h-0">
+      <section className="grid grid-cols-12 lg:grid-rows-1 gap-4 flex-1 min-h-0 min-w-0 w-full">
         {/* Lista de conversaciones */}
         <div
-          className={`col-span-12 lg:col-span-4 bg-card border border-border rounded-xl flex flex-col overflow-hidden min-h-0 h-full shadow-xs ${
+          className={`col-span-12 lg:col-span-4 bg-card border border-border rounded-xl flex flex-col overflow-hidden min-h-0 min-w-0 h-full shadow-xs ${
             selectedId ? "hidden lg:flex" : "flex"
           }`}
         >
-          <div className="p-3 sm:p-3.5 border-b border-border bg-background/60 flex justify-between items-center shrink-0">
-            <h3 className="text-xs font-bold text-muted-foreground">
-              {loading ? "Cargando…" : `${filteredConversations.length} conversaciones`}
-            </h3>
-            <span className="flex items-center gap-1 text-[10px] font-medium text-muted-foreground">
-              {connected ? (
-                <Wifi className="size-3 text-primary" />
+          <div className="px-3 py-2.5 border-b border-border bg-background/60 flex flex-wrap justify-between items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2 min-w-0">
+              {loading ? (
+                <div className="flex items-center gap-2">
+                  <div className="size-2 rounded-full bg-primary animate-ping" />
+                  <span className="text-xs font-bold text-muted-foreground animate-pulse">
+                    Cargando conversaciones…
+                  </span>
+                </div>
               ) : (
-                <WifiOff className="size-3 text-warning" />
+                <h3 className="text-xs font-bold text-muted-foreground whitespace-nowrap">
+                  {`${filteredConversations.length} ${filteredConversations.length === 1 ? "conversación" : "conversaciones"}`}
+                </h3>
               )}
-              {connected ? "En vivo" : "Reconectando…"}
-            </span>
+              {!connected && (
+                <span className="flex items-center gap-1 text-[10px] font-semibold text-amber-500 animate-pulse shrink-0">
+                  <WifiOff className="size-3" />
+                  <span>Reconectando…</span>
+                </span>
+              )}
+            </div>
+
+            {(() => {
+              const targetAgent =
+                agentFilter !== "all" && agentFilter !== "mine" && agentFilter !== "unassigned"
+                  ? directory.find((a) => a.id === agentFilter)
+                  : null;
+              const meterAgent = targetAgent ?? session;
+              if (!meterAgent) return null;
+              return (
+                <AgentCapacityMeter
+                  agentId={meterAgent.id}
+                  agentLabel={targetAgent ? targetAgent.name : undefined}
+                  primaryDepartmentId={meterAgent.primaryDepartmentId}
+                  activeDepartmentIds={meterAgent.activeDepartmentIds}
+                  departments={departments}
+                  inboxConversations={conversations}
+                  isFilteredOrNonOpenTab={backendStatus !== "open" || Boolean(inboxDepartmentId)}
+                />
+              );
+            })()}
           </div>
+          {/* Buscador integrado estilo WhatsApp Web */}
+          <div className="p-2 sm:px-3 sm:py-2 border-b border-border bg-background/50 shrink-0">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Buscar por nombre, teléfono o mensaje..."
+                className="w-full pl-9 pr-8 py-1.5 bg-background border border-border rounded-lg text-xs outline-none focus:ring-2 focus:ring-primary/20 placeholder:text-muted-foreground/60 transition-all"
+              />
+              {isSearchingServer ? (
+                <Loader2 className="absolute right-2.5 top-1/2 -translate-y-1/2 size-3.5 text-primary animate-spin" />
+              ) : search ? (
+                <button
+                  type="button"
+                  onClick={() => setSearch("")}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-0.5 rounded-full hover:bg-foreground/5 cursor-pointer"
+                  title="Limpiar búsqueda"
+                >
+                  <X className="size-3.5" />
+                </button>
+              ) : null}
+            </div>
+          </div>
+          {/* Alerta de casos sin asignar en espera si estamos en otra pestaña */}
+          {unassignedCount > 0 && activeTab !== "unassigned" && (
+            <div className="px-3 py-2 bg-amber-500/10 border-b border-amber-500/20 flex items-center justify-between text-xs text-amber-800 dark:text-amber-200 shrink-0 animate-fade-in">
+              <div className="flex items-center gap-1.5 font-medium truncate">
+                <AlertTriangle className="size-3.5 text-amber-500 shrink-0 animate-pulse" />
+                <span className="truncate">
+                  {unassignedCount} caso{unassignedCount === 1 ? "" : "s"} sin asignar en espera
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleTabChange("unassigned")}
+                className="text-[11px] font-bold text-amber-700 dark:text-amber-300 hover:underline cursor-pointer shrink-0 ml-2"
+              >
+                Ver en cola →
+              </button>
+            </div>
+          )}
           <div
-            className="flex-1 min-h-0 overflow-y-auto divide-y divide-border"
+            ref={conversationListScroll.ref}
             onScroll={(e) => {
+              conversationListScroll.onScroll();
               const el = e.currentTarget;
-              if (hasMore && !loadingMore && el.scrollTop + el.clientHeight >= el.scrollHeight - 120) {
+              if (
+                hasMore &&
+                !loadingMore &&
+                el.scrollTop + el.clientHeight >= el.scrollHeight - 120
+              ) {
                 void loadMore();
               }
             }}
+            className="flex-1 min-h-0 overflow-y-auto divide-y divide-border [overflow-anchor:none]"
           >
-            {filteredConversations.map((c) => {
-              const active = c.id === selectedId;
-              const sla = calculateConversationSla(c, slaConfig);
-              return (
-                <button
+            {loading ? (
+              <div className="divide-y divide-border/60">
+                {Array.from({ length: 6 }).map((_, i) => (
+                  <ConversationListItemSkeleton key={i} />
+                ))}
+              </div>
+            ) : (
+              filteredConversations.map((c) => (
+                <ConversationListItem
                   key={c.id}
-                  onClick={() => setSelectedId(c.id)}
-                  className={`w-full text-left p-3.5 transition-colors flex gap-3 ${
-                    active
-                      ? "bg-primary/5 border-l-4 border-primary"
-                      : sla.isBreached
-                        ? "bg-danger/5 hover:bg-danger/10 border-l-4 border-danger"
-                        : "hover:bg-foreground/5 border-l-4 border-transparent"
-                  }`}
-                >
-                  <div className="relative shrink-0">
-                    <ConversationAvatar
-                      conversation={
-                        c.id === selected?.id && selectedCustomer?.fullName
-                          ? { ...c, customerName: selectedCustomer.fullName }
-                          : c
-                      }
-                    />
-                    {!active && (c.unreadCount ?? 0) > 0 && (
-                      <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] px-1 items-center justify-center rounded-full bg-danger text-[9px] font-bold text-white ring-2 ring-background">
-                        {c.unreadCount > 99 ? "99+" : c.unreadCount}
-                      </span>
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex justify-between gap-2">
-                      <span className="text-sm font-bold truncate">
-                        {conversationDisplayName(c)}
-                      </span>
-                      <span className="text-[10px] text-muted-foreground shrink-0">
-                        {relativeTime(c.lastActivityAt)}
-                      </span>
-                    </div>
-                    {c.waProfileName && (
-                      <p className="text-[10px] text-muted-foreground truncate">
-                        {formatWaPhone(c.waPhone)}
-                      </p>
-                    )}
-                    <p className="text-xs text-muted-foreground truncate mt-0.5">
-                      {formatLastMessagePreview(c.lastMessagePreview)}
-                    </p>
-                    <div className="mt-1.5 flex gap-1.5 flex-wrap items-center">
-                      {sla.isBreached && (
-                        <span className="px-2 py-0.5 text-[9px] font-extrabold uppercase rounded flex items-center gap-1 bg-danger/15 text-danger ring-1 ring-danger/30 animate-pulse">
-                          <Clock className="size-2.5 text-danger" />
-                          <span>Sin respuesta: {sla.formattedShort}</span>
-                        </span>
-                      )}
-                      {!sla.isBreached && sla.status === "warning" && (
-                        <span className="px-2 py-0.5 text-[9px] font-bold uppercase rounded flex items-center gap-1 bg-amber-500/15 text-amber-600 dark:text-amber-400 ring-1 ring-amber-500/30">
-                          <Clock className="size-2.5 text-amber-500" />
-                          <span>Espera: {sla.formattedShort}</span>
-                        </span>
-                      )}
-                      {c.status === "pending" || c.activeCase?.status === "WAITING_USER" ? (
-                        (() => {
-                          const scheduling = extractSchedulingMetadata(
-                            c.id === selected?.id
-                              ? activeCase
-                              : (c.activeCase as unknown as CaseDto),
-                          );
-                          const tagLabel = scheduling?.scheduleTag
-                            ? `En Espera: ${scheduling.scheduleTag}`
-                            : "En Espera";
-                          return (
-                            <span
-                              className="px-2 py-0.5 text-[9px] font-extrabold uppercase rounded flex items-center gap-1 bg-amber-500/15 text-amber-600 dark:text-amber-400 ring-1 ring-amber-500/30"
-                              title={
-                                scheduling?.reminderReason
-                                  ? `Nota: ${scheduling.reminderReason}`
-                                  : tagLabel
-                              }
-                            >
-                              <Clock className="size-2.5 text-amber-500" />
-                              <span>{tagLabel}</span>
-                            </span>
-                          );
-                        })()
-                      ) : (
-                        <span className="px-2 py-0.5 text-[9px] font-bold uppercase rounded bg-foreground/5 text-muted-foreground">
-                          {conversationStatusLabel(c.status)}
-                        </span>
-                      )}
-                      {c.activeCase ? (
-                        <>
-                          {(() => {
-                            const isHuman =
-                              !c.activeCase.automationEnabled ||
-                              c.activeCase.status === "HUMAN_ACTIVE" ||
-                              c.activeCase.status === "ESCALATED";
-
-                            const agentName =
-                              c.activeCase.assignedAgentName ||
-                              (c.activeCase.assignedAgentId
-                                ? c.activeCase.assignedAgentId === session?.id
-                                  ? "Tú"
-                                  : directory.find((a) => a.id === c.activeCase?.assignedAgentId)
-                                      ?.name || "Agente"
-                                : null);
-
-                            const displayLabel = isHuman
-                              ? agentName
-                                ? `Humano: ${agentName}`
-                                : "Humano (Sin asignar)"
-                              : "IA";
-
-                            return (
-                              <span
-                                className={`px-2 py-0.5 text-[9px] font-bold uppercase rounded flex items-center gap-1 max-w-[170px] ${
-                                  isHuman
-                                    ? "bg-blue-500/15 text-blue-600 dark:text-blue-400 ring-1 ring-blue-500/30"
-                                    : "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 ring-1 ring-emerald-500/30"
-                                }`}
-                                title={
-                                  isHuman
-                                    ? agentName
-                                      ? `Caso escalado/asignado a: ${agentName}`
-                                      : "Caso escalado a humano (Sin asignar a agente específico)"
-                                    : "Asistido por IA"
-                                }
-                              >
-                                {isHuman ? (
-                                  <>
-                                    <User className="size-2.5 shrink-0" />
-                                    <span className="truncate">{displayLabel}</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Bot className="size-2.5 text-emerald-500 shrink-0" />
-                                    <span>IA</span>
-                                  </>
-                                )}
-                              </span>
-                            );
-                          })()}
-                          {c.activeCase.departmentId && (
-                            <span className="px-2 py-0.5 text-[9px] font-bold uppercase rounded bg-amber-100 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 flex items-center gap-1">
-                              {departments.find((d) => d.id === c.activeCase!.departmentId)?.name ||
-                                "Dpto"}
-                            </span>
-                          )}
-                        </>
-                      ) : (
-                        <span className="px-2 py-0.5 text-[9px] font-bold uppercase rounded flex items-center gap-1 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 ring-1 ring-emerald-500/30">
-                          <Bot className="size-2.5 text-emerald-500" />
-                          <span>IA</span>
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
+                  conversation={c}
+                  active={c.id === selected?.id}
+                  onSelect={setSelectedId}
+                  selectedCustomerId={selected?.id}
+                  selectedCustomerFullName={selectedCustomer?.fullName}
+                  activeCase={activeCase}
+                  slaConfig={slaConfig}
+                  session={session}
+                  directory={directory}
+                  departments={departments}
+                />
+              ))
+            )}
             {loadingMore && (
               <div className="p-3 text-center text-[11px] text-muted-foreground">
                 Cargando más conversaciones…
@@ -1309,283 +1718,67 @@ export function OperationalInbox({
 
         {/* Hilo de conversación */}
         <div
-          className={`col-span-12 bg-card border border-border rounded-xl flex flex-col overflow-hidden min-h-0 h-full shadow-xs transition-[grid-column] ${
+          className={`@container/chat col-span-12 bg-card border border-border rounded-xl flex flex-col overflow-hidden min-h-0 min-w-0 max-w-full h-full shadow-xs transition-[grid-column] ${
             selectedId ? "flex" : "hidden lg:flex"
           } ${detailsOpen ? "lg:col-span-5" : "lg:col-span-8"}`}
         >
           {selected ? (
             <>
-              <div className="p-2.5 sm:p-3.5 border-b border-border bg-background/60 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0">
-                <div className="flex items-center gap-2 min-w-0 flex-1">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedId(null)}
-                    className="lg:hidden p-1.5 -ml-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-foreground/5 shrink-0"
-                    aria-label="Volver a la lista de conversaciones"
-                  >
-                    <ArrowLeft className="size-4" />
-                  </button>
-                  <div className="relative shrink-0">
-                    <ConversationAvatar conversation={selected} size="size-8 sm:size-9" />
-                    {isAutomationActive && (
-                      <span className="absolute -bottom-0.5 -right-0.5 bg-emerald-500 text-white rounded-full p-0.5 ring-2 ring-background">
-                        <Bot className="size-2 sm:size-2.5" />
-                      </span>
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <p className="text-xs sm:text-sm font-bold truncate">
-                        {selectedCustomer?.fullName || conversationDisplayName(selected)}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => void handleOpenContact()}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold text-muted-foreground hover:text-primary bg-muted/70 hover:bg-primary/10 border border-border transition cursor-pointer shrink-0"
-                        title={
-                          selectedCustomer
-                            ? "Editar datos del contacto (Nombre, cédula, contratos ISP, etiquetas)"
-                            : "Registrar contacto en el directorio"
-                        }
-                      >
-                        <Edit2 className="size-2.5 text-primary" />
-                        <span className="hidden sm:inline">
-                          {selectedCustomer ? "Editar contacto" : "Crear contacto"}
-                        </span>
-                        <span className="sm:hidden">{selectedCustomer ? "Editar" : "Crear"}</span>
-                      </button>
-                    </div>
-                    <div className="flex items-center gap-1.5 text-[10px] sm:text-[11px] text-muted-foreground truncate">
-                      <span>
-                        {selected.waProfileName ? `${formatWaPhone(selected.waPhone)} · ` : ""}
-                      </span>
-                      <span>
-                        {activeCase ? caseStatusLabel(activeCase.status) : "Sin caso activo"}
-                      </span>
-                      {activeCase && (
-                        <span>{` · ${workflowLabel(activeCase.workflowType).label}`}</span>
-                      )}
-                      {selectedCustomer?.contracts && selectedCustomer.contracts.length > 0 && (
-                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-semibold bg-primary/10 text-primary border border-primary/20 shrink-0 ml-1">
-                          <FileText className="size-2.5" />
-                          {selectedCustomer.contracts.length === 1
-                            ? "1 contrato"
-                            : `${selectedCustomer.contracts.length} contratos`}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-                  {!activeCase && !selected?.activeCase ? (
-                    <span className="inline-flex items-center gap-1 px-2 sm:px-3 py-1 sm:py-1.5 rounded-full text-[9px] sm:text-[10px] font-bold bg-primary/10 text-primary ring-1 ring-primary/30">
-                      <UserCheck className="size-3 sm:size-3.5" />
-                      <span className="hidden sm:inline">Atención directa</span>
-                      <span className="sm:hidden">Directo</span>
-                    </span>
-                  ) : isAutomationActive ? (
-                    <span className="inline-flex items-center gap-1 px-2 sm:px-3 py-1 sm:py-1.5 rounded-full text-[9px] sm:text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 ring-1 ring-emerald-500/30">
-                      <Bot className="size-3 sm:size-3.5 text-emerald-500 animate-pulse shrink-0" />
-                      <span className="hidden sm:inline">Asistente IA</span>
-                      <span className="sm:hidden">IA</span>
-                      {assignedAgentName && (
-                        <span className="hidden md:inline text-emerald-700/70 dark:text-emerald-300/70 font-normal">
-                          · {isAssignedToMe ? "Tú" : assignedAgentName}
-                        </span>
-                      )}
-                    </span>
-                  ) : (
-                    <span
-                      className={`inline-flex items-center gap-1 px-2 sm:px-3 py-1 sm:py-1.5 rounded-full text-[9px] sm:text-[10px] font-bold ${
-                        isAssignedToMe
-                          ? "bg-primary/10 text-primary ring-1 ring-primary/30"
-                          : "bg-foreground/5 text-muted-foreground ring-1 ring-border"
-                      }`}
-                      title={isAssignedToOther ? "Solo esta persona puede responder" : undefined}
-                    >
-                      {isAssignedToMe ? (
-                        <UserCheck className="size-3 sm:size-3.5" />
-                      ) : (
-                        <Lock className="size-2.5 sm:size-3" />
-                      )}
-                      <span className="hidden sm:inline">
-                        {isAssignedToMe
-                          ? "Atención Humana (Tú)"
-                          : assignedAgentName
-                            ? `Atendido por ${assignedAgentName}`
-                            : "Atención Humana (Sin asignar)"}
-                      </span>
-                      <span className="sm:hidden">
-                        {isAssignedToMe ? "Tú" : (assignedAgentName ?? "Sin Asignar")}
-                      </span>
-                    </span>
-                  )}
-                  {showClaim && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void claim()}
-                      className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] px-2 sm:px-3.5 py-1 sm:py-1.5 rounded-full bg-warning text-white font-bold shadow-sm hover:brightness-95 transition disabled:opacity-40"
-                    >
-                      <ShieldCheck className="size-3 sm:size-3.5" />
-                      <span className="hidden sm:inline">Reclamar caso</span>
-                      <span className="sm:hidden">Reclamar</span>
-                    </button>
-                  )}
-                  {showTakeControl && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void takeControl()}
-                      className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] px-2 sm:px-3.5 py-1 sm:py-1.5 rounded-full border border-border font-bold hover:bg-foreground/5 transition disabled:opacity-40"
-                    >
-                      <UserCheck className="size-3 sm:size-3.5" />
-                      <span className="hidden sm:inline">Tomar control</span>
-                      <span className="sm:hidden">Control</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (typeof window !== "undefined" && window.innerWidth < 1024) {
-                        setMobileDetailsOpen((v) => !v);
-                      } else {
-                        setDetailsOverride(!detailsOpen);
-                      }
-                    }}
-                    title={
-                      detailsOpen || mobileDetailsOpen
-                        ? "Ocultar los datos del cliente y del caso"
-                        : "Ver los datos del cliente y del caso"
-                    }
-                    className={`inline-flex items-center gap-1 text-[10px] sm:text-[11px] px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full font-bold transition ${
-                      detailsOpen || mobileDetailsOpen
-                        ? "bg-primary text-primary-foreground shadow-sm hover:brightness-95"
-                        : "border border-border hover:bg-foreground/5"
-                    }`}
-                  >
-                    {detailsOpen ? (
-                      <PanelRightClose className="size-3 sm:size-3.5" />
-                    ) : (
-                      <Info className="size-3 sm:size-3.5" />
-                    )}
-                    <span className="hidden xs:inline">Detalles</span>
-                    {activeCase && <span className="size-1.5 rounded-full bg-primary" />}
-                  </button>
-                </div>
-              </div>
+              <ChatHeader
+                key={selectedId ?? "none"}
+                selected={selected}
+                selectedCustomer={selectedCustomer}
+                activeCase={activeCase}
+                isAutomationActive={isAutomationActive}
+                isClosedRecord={isClosedRecord}
+                assignedAgentName={assignedAgentName}
+                automationDisabledReason={
+                  automationState?.disabledReason ??
+                  activeCase?.automation?.disabledReason ??
+                  selected.activeCase?.disabledReason
+                }
+                isAssignedToMe={isAssignedToMe}
+                isAssignedToOther={isAssignedToOther}
+                showClaim={showClaim}
+                showTakeControl={showTakeControl}
+                busy={busy}
+                detailsOpen={detailsOpen}
+                mobileDetailsOpen={mobileDetailsOpen}
+                onBack={() => setSelectedId(null)}
+                onOpenContact={() => void handleOpenContact()}
+                onClaim={() => void claim()}
+                onTakeControl={() => void takeControl()}
+                onCloseConversation={() => void handleCloseConversation()}
+                onToggleDetails={() => {
+                  if (typeof window !== "undefined" && window.innerWidth < 1024) {
+                    setMobileDetailsOpen((v) => !v);
+                  } else {
+                    setDetailsOverride(!detailsOpen);
+                  }
+                }}
+              />
 
-              {isChatSearchOpen && (
-                <div className="px-3.5 py-2 bg-card border-b border-border flex items-center justify-between gap-2 text-xs shadow-xs animate-in slide-in-from-top-2 duration-150 shrink-0">
-                  <div className="flex items-center gap-2 flex-1 max-w-md">
-                    <div className="relative flex-1">
-                      <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
-                      <input
-                        autoFocus
-                        value={chatSearchQuery}
-                        onChange={(e) => setChatSearchQuery(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            if (e.shiftKey) handlePrevMatch();
-                            else handleNextMatch();
-                          } else if (e.key === "Escape") {
-                            setIsChatSearchOpen(false);
-                            setChatSearchQuery("");
-                            setHighlightedMessageId(null);
-                          }
-                        }}
-                        placeholder="Buscar término en este chat..."
-                        className="w-full pl-8 pr-2 py-1.5 text-xs bg-background border border-border rounded-lg outline-none focus:ring-2 focus:ring-primary/30"
-                      />
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0 text-[11px] text-muted-foreground font-mono">
-                      {chatSearchQuery.trim() ? (
-                        matchingMessageIds.length > 0 ? (
-                          <span>
-                            {activeMatchIndex + 1} de {matchingMessageIds.length}
-                          </span>
-                        ) : (
-                          <span className="text-amber-600 dark:text-amber-400">0 resultados</span>
-                        )
-                      ) : null}
-                    </div>
-                    <div className="flex items-center gap-0.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={handlePrevMatch}
-                        disabled={matchingMessageIds.length <= 1}
-                        title="Coincidencia anterior (Shift+Enter)"
-                        className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground disabled:opacity-30 cursor-pointer"
-                      >
-                        <ChevronUp className="size-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleNextMatch}
-                        disabled={matchingMessageIds.length <= 1}
-                        title="Siguiente coincidencia (Enter)"
-                        className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground disabled:opacity-30 cursor-pointer"
-                      >
-                        <ChevronDown className="size-4" />
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    {hasMoreMessages && (
-                      <button
-                        type="button"
-                        onClick={() => void handleSearchOlder()}
-                        disabled={isSearchingHistory}
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline cursor-pointer disabled:opacity-50"
-                        title="Carga mensajes anteriores automáticamente hasta encontrar coincidencias"
-                      >
-                        {isSearchingHistory ? (
-                          <>
-                            <Loader2 className="size-3 animate-spin" />
-                            <span>Buscando en historial...</span>
-                          </>
-                        ) : (
-                          <span>Buscar en historial completo</span>
-                        )}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsChatSearchOpen(false);
-                        setChatSearchQuery("");
-                        setHighlightedMessageId(null);
-                      }}
-                      className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer"
-                      title="Cerrar búsqueda (Esc)"
-                    >
-                      <X className="size-4" />
-                    </button>
-                  </div>
-                </div>
-              )}
+              <ChatSearchBar
+                open={isChatSearchOpen}
+                query={chatSearchQuery}
+                onQueryChange={setChatSearchQuery}
+                matchIndex={activeMatchIndex}
+                totalMatches={matchingMessageIds.length}
+                onPrev={handlePrevMatch}
+                onNext={handleNextMatch}
+                onClose={() => {
+                  setIsChatSearchOpen(false);
+                  setChatSearchQuery("");
+                  setHighlightedMessageId(null);
+                }}
+              />
 
               {is24hWindowClosed && (
-                <div className="px-3.5 py-2 bg-amber-500/10 border-b border-amber-500/20 flex items-center justify-between gap-2 text-xs">
-                  <div className="flex items-center gap-2 text-amber-800 dark:text-amber-200 font-medium text-[11px] min-w-0">
-                    <Clock className="size-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                    <span className="truncate">
-                      <strong className="font-bold text-amber-700 dark:text-amber-300">
-                        Ventana de 24h inactiva:
-                      </strong>{" "}
-                      Han pasado más de 24h desde el último mensaje del cliente. Los mensajes de
-                      texto libre fallarán; envía una plantilla aprobada.
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setIsTemplateModalOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-600 text-white text-[10px] font-bold tracking-wide shadow-xs hover:bg-amber-700 transition shrink-0"
-                  >
-                    <FileText className="size-3" />
-                    Plantillas
-                  </button>
+                <div className="px-3 py-1.5 border-b border-border/40">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-200 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide">
+                    <Clock className="size-3 text-amber-600 dark:text-amber-400 shrink-0" />
+                    Ventana de 24h inactiva
+                  </span>
                 </div>
               )}
 
@@ -1594,10 +1787,10 @@ export function OperationalInbox({
                   const selectedSla = calculateConversationSla(selected, slaConfig);
                   if (!selectedSla.isBreached) return null;
                   return (
-                    <div className="p-3 bg-danger/10 border-b border-danger/30 text-danger flex items-center justify-between gap-2 text-xs font-semibold shrink-0 animate-fade-in">
-                      <div className="flex items-center gap-2">
-                        <AlertTriangle className="size-4 shrink-0 text-danger animate-pulse" />
-                        <span>
+                    <div className="p-3 bg-danger/10 border-b border-danger/30 text-danger flex items-start gap-2 text-xs font-semibold shrink-0 min-w-0 animate-fade-in">
+                      <div className="flex items-start gap-2 min-w-0">
+                        <AlertTriangle className="size-4 shrink-0 text-danger animate-pulse mt-0.5" />
+                        <span className="min-w-0 break-words">
                           <strong className="font-extrabold uppercase">
                             Alerta de No Respuesta:
                           </strong>{" "}
@@ -1616,203 +1809,118 @@ export function OperationalInbox({
 
               <div
                 ref={messagesScrollRef}
-                className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 space-y-1 bg-background/40"
+                onScroll={handleMessagesScroll}
+                className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain p-2.5 sm:p-3 bg-background/40"
               >
-                {hasMoreMessages && (
-                  <div className="flex justify-center my-3">
-                    <button
-                      type="button"
-                      onClick={() => void loadOlderMessages()}
-                      disabled={loadingOlderMessages}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-background border border-border/80 text-xs font-semibold shadow-xs hover:bg-muted text-muted-foreground hover:text-foreground transition cursor-pointer disabled:opacity-50"
-                    >
-                      {loadingOlderMessages ? (
-                        <>
-                          <Loader2 className="size-3.5 animate-spin text-primary" />
-                          <span>Cargando mensajes anteriores...</span>
-                        </>
-                      ) : (
-                        <>
-                          <ArrowUp className="size-3.5 text-primary" />
-                          <span>Cargar mensajes anteriores</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                )}
-                {messages.map((m) => {
-                  const fromCustomer = m.author === "customer";
-                  const day = dayLabel(m.createdAt);
-                  const showDaySeparator = day !== lastRenderedDay;
-                  lastRenderedDay = day;
-
-                  if (m.author === "system") {
-                    return (
-                      <div key={m.id}>
-                        {showDaySeparator && (
-                          <div className="flex justify-center my-2">
-                            <span className="px-2.5 py-0.5 rounded-full bg-foreground/5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
-                              {day}
-                            </span>
-                          </div>
-                        )}
-                        <div className="flex justify-center my-2.5 px-4">
-                          <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-muted/80 text-muted-foreground text-[11px] font-medium border border-border/60 shadow-xs max-w-[85%] text-center leading-normal">
-                            <Info className="size-3.5 shrink-0 text-primary" />
-                            <span>{m.body}</span>
-                            <span className="text-[9px] opacity-70 ml-1 whitespace-nowrap">
-                              {messageClock(m.createdAt)}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  }
-
-                  const messageAgentName =
-                    m.agentName ||
-                    (m.agentId ? directory.find((a) => a.id === m.agentId)?.name : null) ||
-                    (m.agentId && session && m.agentId === session.id
-                      ? session.name || "Tú"
-                      : null) ||
-                    (isAssignedToMe && !m.agentId ? "Tú" : null) ||
-                    (!m.agentId ? assignedAgentName : null) ||
-                    "Agente";
-
-                  const senderKey = showDaySeparator
-                    ? ""
-                    : m.author === "agent"
-                      ? `agent_${m.agentId || m.agentName || "unknown"}`
-                      : m.author;
-                  // El nombre del cliente ya se muestra en el encabezado del chat: repetirlo en
-                  // cada burbuja es ruido. Del lado del equipo sí distinguimos IA vs. agentes humanos individuales.
-                  const showSenderLabel = !fromCustomer && senderKey !== lastRenderedSender;
-                  lastRenderedSender = senderKey;
-                  return (
-                    <div key={m.id}>
-                      {showDaySeparator && (
-                        <div className="flex justify-center my-2">
-                          <span className="px-2.5 py-0.5 rounded-full bg-foreground/5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
-                            {day}
-                          </span>
-                        </div>
-                      )}
-                      <div
-                        className={`flex items-end gap-2 mb-1.5 ${fromCustomer ? "justify-start" : "justify-end"}`}
+                <div ref={messagesContentRef} className="space-y-1">
+                  {hasMoreMessages && (
+                    <div className="flex justify-center my-3">
+                      <button
+                        type="button"
+                        onClick={() => void loadOlderMessages()}
+                        disabled={loadingOlderMessages}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-background border border-border/80 text-xs font-semibold shadow-xs hover:bg-muted text-muted-foreground hover:text-foreground transition cursor-pointer disabled:opacity-50"
                       >
-                        {fromCustomer && (
-                          <MessageAvatar author={m.author} conversation={selected} />
+                        {loadingOlderMessages ? (
+                          <>
+                            <Loader2 className="size-3.5 animate-spin text-primary" />
+                            <span>Cargando mensajes anteriores...</span>
+                          </>
+                        ) : (
+                          <>
+                            <ArrowUp className="size-3.5 text-primary" />
+                            <span>Cargar mensajes anteriores</span>
+                          </>
                         )}
-                        <div
-                          className={`max-w-[78%] px-3.5 py-2.5 rounded-2xl text-xs leading-relaxed shadow-xs ${
-                            fromCustomer
-                              ? "bg-[var(--chat-in-bg)] text-[var(--chat-in-fg)] border border-border/70 rounded-bl-xs"
-                              : "bg-[var(--chat-out-bg)] text-[var(--chat-out-fg)] rounded-br-xs"
-                          }`}
-                        >
-                          {showSenderLabel && (
-                            <p
-                              className={`text-[9px] font-extrabold uppercase tracking-widest mb-1 ${
-                                fromCustomer
-                                  ? "text-primary"
-                                  : "text-emerald-700 dark:text-emerald-300 font-bold"
-                              }`}
-                            >
-                              {fromCustomer
-                                ? conversationDisplayName(selected)
-                                : m.author === "agent"
-                                  ? messageAgentName
-                                  : "Asistente IA"}
+                      </button>
+                    </div>
+                  )}
+                  {messages.map((m) => {
+                    const day = dayLabel(m.createdAt);
+                    const showDaySeparator = day !== lastRenderedDay;
+                    lastRenderedDay = day;
+
+                    const fromCustomer = m.author === "customer";
+                    const senderKey = showDaySeparator
+                      ? ""
+                      : m.author === "agent"
+                        ? `agent_${m.agentId || m.agentName || "unknown"}`
+                        : m.author;
+                    const showSenderLabel = !fromCustomer && senderKey !== lastRenderedSender;
+                    lastRenderedSender = senderKey;
+
+                    return (
+                      <ChatMessageItem
+                        key={m.id}
+                        message={m}
+                        conversation={selected}
+                        directory={directory}
+                        session={session}
+                        isAssignedToMe={isAssignedToMe}
+                        assignedAgentName={assignedAgentName}
+                        showDaySeparator={showDaySeparator}
+                        day={day}
+                        showSenderLabel={showSenderLabel}
+                        onOpenTemplateModal={() => setIsTemplateModalOpen(true)}
+                        onReplyToMessage={setReplyingToMessage}
+                        onScrollToMessage={scrollToMessage}
+                      />
+                    );
+                  })}
+                  {isClosedRecord &&
+                    !messages.some(
+                      (m) =>
+                        m.author === "system" &&
+                        (m.body?.includes("Caso completado") ||
+                          m.body?.includes("🔒") ||
+                          m.body?.toLowerCase().includes("caso cerrado") ||
+                          m.body?.toLowerCase().includes("completado por")),
+                    ) && (
+                      <div className="flex justify-center my-4 px-2 min-w-0 animate-fade-in">
+                        <div className="flex flex-col items-center gap-1.5 px-5 py-2.5 rounded-2xl bg-emerald-500/10 text-emerald-800 dark:text-emerald-200 text-xs font-semibold border border-emerald-500/30 shadow-xs max-w-md text-center leading-normal">
+                          <div className="flex items-center gap-2">
+                            <CheckCircle2 className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                            <span className="font-bold">
+                              Caso completado {closedByName ? `por ${closedByName}` : ""}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-muted-foreground flex items-center gap-2">
+                            <span>Motivo: {closedReasonLabel}</span>
+                            {closedAtFormatted && (
+                              <>
+                                <span>•</span>
+                                <span>{closedAtFormatted}</span>
+                              </>
+                            )}
+                          </div>
+                          {closedResolutionNote && (
+                            <p className="text-[10px] italic text-muted-foreground/90 mt-1 border-t border-emerald-500/20 pt-1 w-full">
+                              "{closedResolutionNote}"
                             </p>
                           )}
-                          <MessageMediaBody message={m} />
-                          <div
-                            className={`flex items-center justify-end gap-1 mt-1 text-[10px] tabular-nums ${
-                              fromCustomer
-                                ? "text-muted-foreground"
-                                : "text-emerald-800/80 dark:text-emerald-200/80"
-                            }`}
-                          >
-                            {m.editedAt && (
-                              <span
-                                className="italic text-[9px] opacity-75 mr-0.5"
-                                title={`Editado el ${new Date(m.editedAt).toLocaleTimeString()}`}
-                              >
-                                (editado)
-                              </span>
-                            )}
-                            <span>{messageClock(m.createdAt)}</span>
-                            {!fromCustomer &&
-                              (m.status === "failed" ? (
-                                <span
-                                  className="inline-flex items-center gap-1 text-rose-500 font-semibold cursor-help"
-                                  title={formatDeliveryError(m.errorMessage).detail}
-                                >
-                                  <AlertCircle className="size-3.5 text-rose-500 shrink-0" />
-                                  <span className="text-[9px] font-bold">
-                                    {formatDeliveryError(m.errorMessage).short}
-                                  </span>
-                                </span>
-                              ) : m.status === "delivered" || m.status === "read" ? (
-                                <CheckCheck className="size-3.5 text-sky-500 dark:text-sky-400" />
-                              ) : (
-                                <CheckCheck className="size-3.5 text-sky-500/70 dark:text-sky-400/70" />
-                              ))}
-                          </div>
-                          {!fromCustomer &&
-                            m.status === "failed" &&
-                            formatDeliveryError(m.errorMessage).is24h && (
-                              <div className="mt-2 p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-700 dark:text-rose-300 text-[11px] flex flex-col gap-1.5 shadow-xs">
-                                <div className="flex items-center gap-1.5 font-bold text-rose-800 dark:text-rose-200">
-                                  <AlertTriangle className="size-3.5 shrink-0 text-rose-600 dark:text-rose-400" />
-                                  <span>Ventana de WhatsApp (24h) cerrada</span>
-                                </div>
-                                <p className="text-[10px] text-rose-700/90 dark:text-rose-300/90 leading-relaxed">
-                                  El mensaje no pudo entregarse porque pasaron más de 24h desde el
-                                  último mensaje del cliente. Debes enviar una plantilla aprobada
-                                  (Template) para reabrir el chat.
-                                </p>
-                                <button
-                                  type="button"
-                                  onClick={() => setIsTemplateModalOpen(true)}
-                                  className="self-start inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-600 text-white font-bold text-[10px] shadow-xs hover:bg-rose-700 transition"
-                                >
-                                  <FileText className="size-3" />
-                                  Enviar plantilla aprobada
-                                </button>
-                              </div>
-                            )}
                         </div>
-                        {!fromCustomer && (
-                          <MessageAvatar
-                            author={m.author}
-                            conversation={selected}
-                            agentName={m.author === "agent" ? messageAgentName : assignedAgentName}
-                          />
-                        )}
                       </div>
-                    </div>
-                  );
-                })}
-                {messages.length === 0 && (
-                  <p className="text-xs text-muted-foreground text-center mt-8">
-                    Todavía no hay mensajes en esta conversación.
-                  </p>
-                )}
+                    )}
+                  {messages.length === 0 && (
+                    <p className="text-xs text-muted-foreground text-center mt-8">
+                      Todavía no hay mensajes en esta conversación.
+                    </p>
+                  )}
+                </div>
               </div>
               {readOnly ? (
-                <div className="p-2.5 border-t border-border bg-warning/5 flex items-center gap-2 text-[11px] text-foreground shrink-0">
-                  <Lock className="size-3.5 text-warning shrink-0" />
-                  <span>
+                <div className="p-2.5 border-t border-border bg-warning/5 flex items-start gap-2 text-[11px] text-foreground shrink-0 min-w-0">
+                  <Lock className="size-3.5 text-warning shrink-0 mt-0.5" />
+                  <span className="min-w-0 break-words">
                     Esta conversación está asignada a{" "}
                     <span className="font-bold">{assignedAgentName}</span> — solo esa persona puede
                     responder. Tú puedes seguir viéndola.
                   </span>
                 </div>
               ) : (
-                <div className="flex flex-col border-t border-border bg-background/60 shrink-0">
-                  {isAutomationActive && (
-                    <div className="px-3.5 py-2 bg-emerald-500/10 border-b border-emerald-500/20 flex items-center justify-between gap-2 text-xs">
+                <div className="flex flex-col border-t border-border bg-background/60 shrink-0 min-w-0">
+                  {isAutomationActive && !isClosedRecord && (
+                    <div className="px-3 py-2 bg-emerald-500/10 border-b border-emerald-500/20 flex items-center justify-between gap-2 text-xs min-w-0">
                       <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-200 font-semibold text-[11px] min-w-0">
                         <Bot className="size-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                         <span className="truncate">
@@ -1836,129 +1944,72 @@ export function OperationalInbox({
                       )}
                     </div>
                   )}
-                  <div className="relative p-2.5 flex gap-2 items-end bg-background/80 dark:bg-card/30 border-t border-border/40">
-                    <QuickReplyDropdown
-                      isOpen={isQuickReplyOpen}
-                      replies={quickReplyFiltered}
-                      selectedIndex={quickReplySelectedIndex}
-                      onSelect={selectQuickReply}
-                    />
-
-                    {/* Menú de adjuntos y opciones (Clip estilo WhatsApp) */}
-                    <div className="relative inline-block" ref={attachMenuRef}>
-                      <button
-                        type="button"
-                        disabled={busy || isAutomationActive}
-                        onClick={() => setIsAttachMenuOpen(!isAttachMenuOpen)}
-                        title="Adjuntar y opciones"
-                        className={`size-10 flex items-center justify-center rounded-full transition-all shrink-0 ${
-                          isAttachMenuOpen
-                            ? "bg-primary/15 text-primary rotate-45"
-                            : "text-muted-foreground hover:text-foreground hover:bg-muted"
-                        } disabled:opacity-40`}
-                      >
-                        <Paperclip className="size-5 transition-transform" />
-                      </button>
-
-                      {isAttachMenuOpen && (
-                        <div className="absolute bottom-full left-0 mb-3 bg-popover/95 dark:bg-[#233138]/95 backdrop-blur-md border border-border/80 shadow-2xl rounded-2xl p-2 min-w-[240px] flex flex-col gap-1 z-50 animate-in fade-in slide-in-from-bottom-2 duration-150">
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => {
-                              setIsAttachMenuOpen(false);
-                              setIsTemplateModalOpen(true);
-                            }}
-                            className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium hover:bg-muted/80 text-foreground transition text-left group"
-                          >
-                            <div className="size-8 rounded-full bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                              <FileText className="size-4" />
-                            </div>
-                            <div className="flex flex-col">
-                              <span className="font-semibold text-foreground">
-                                Plantilla de WhatsApp
-                              </span>
-                              <span className="text-[10px] text-muted-foreground">
-                                Enviar plantilla aprobada (HSM)
-                              </span>
-                            </div>
-                          </button>
-
-                          <button
-                            type="button"
-                            disabled={busy || isAutomationActive}
-                            onClick={() => {
-                              setIsAttachMenuOpen(false);
-                              setDraft((prev) =>
-                                prev.endsWith("/") ? prev : prev ? `${prev} /` : "/",
-                              );
-                              chatInputRef.current?.focus();
-                            }}
-                            className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium hover:bg-muted/80 text-foreground transition text-left group disabled:opacity-40"
-                          >
-                            <div className="size-8 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                              <Zap className="size-4" />
-                            </div>
-                            <div className="flex flex-col">
-                              <span className="font-semibold text-foreground">
-                                Respuestas rápidas
-                              </span>
-                              <span className="text-[10px] text-muted-foreground">
-                                Escribe / para autocompletar
-                              </span>
-                            </div>
-                          </button>
-                        </div>
-                      )}
+                  {!isClosedRecord && !isAutomationActive && showClaim && (
+                    <div className="px-3 py-2 bg-amber-500/10 border-b border-amber-500/25 flex flex-wrap items-center justify-between gap-2 text-xs min-w-0 animate-fade-in">
+                      <div className="flex items-center gap-2 text-amber-900 dark:text-amber-200 font-semibold text-[11px] min-w-0">
+                        <AlertTriangle className="size-4 text-amber-600 dark:text-amber-400 shrink-0 animate-pulse" />
+                        <span className="truncate">
+                          <strong className="font-extrabold uppercase tracking-wide text-amber-700 dark:text-amber-300">
+                            Caso sin asignar en espera
+                          </strong>{" "}
+                          — Este cliente aguarda atención de un asesor humano
+                          {activeCase?.departmentId
+                            ? ` (${departments.find((d) => d.id === activeCase.departmentId)?.name || "Área asignada"})`
+                            : ""}
+                          .
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void claim()}
+                          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-600 hover:bg-amber-700 text-white text-[10px] font-bold uppercase tracking-wider shadow-sm transition disabled:opacity-40 cursor-pointer"
+                          title="Tomar este caso para responder al cliente"
+                        >
+                          <ShieldCheck className="size-3" />
+                          Atender yo
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (typeof window !== "undefined" && window.innerWidth < 1024) {
+                              setMobileDetailsOpen(true);
+                            } else {
+                              setDetailsOverride(true);
+                            }
+                          }}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-amber-500/30 text-amber-800 dark:text-amber-200 hover:bg-amber-500/15 text-[10px] font-bold uppercase tracking-wider transition cursor-pointer"
+                          title="Abrir panel de detalles para transferir o delegar el caso"
+                        >
+                          Transferir / Delegar
+                        </button>
+                      </div>
                     </div>
-
-                    {/* Selector de Emojis / Stickers */}
-                    <EmojiPickerPopover
-                      isOpen={isEmojiOpen}
-                      onToggle={() => setIsEmojiOpen(!isEmojiOpen)}
-                      onEmojiSelect={insertEmoji}
-                      containerRef={emojiContainerRef}
-                      position="top-left"
-                      buttonClassName="size-10 flex items-center justify-center rounded-full hover:bg-muted text-muted-foreground hover:text-foreground transition shrink-0 disabled:opacity-40"
-                      iconClassName="size-5"
-                    />
-
-                    {/* Input textarea con auto-expansión dinámica y tipografía legible estilo WhatsApp */}
-                    <textarea
-                      ref={chatInputRef}
-                      rows={1}
-                      value={draft}
-                      disabled={busy || isAutomationActive}
-                      onChange={(e) => setDraft(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (handleQuickReplyKeyDown(e)) {
-                          return;
-                        }
-                        if (e.key === "Enter" && !e.shiftKey) {
-                          e.preventDefault();
-                          void handleSend();
-                        }
-                      }}
-                      placeholder={
-                        isAutomationActive
-                          ? "🤖 IA activa... Haz clic en 'Tomar control' para escribir"
-                          : "Escribe un mensaje... o '/' para respuestas rápidas"
-                      }
-                      title="Escribe un mensaje... (Shift+Enter para salto de línea, '/' para respuestas rápidas)"
-                      className="flex-1 px-4 py-2 bg-card/90 dark:bg-[#202c33] border border-border/70 focus:border-emerald-500/60 rounded-2xl text-[14px] outline-none focus:ring-1 focus:ring-emerald-500/30 disabled:opacity-60 resize-none min-h-[40px] max-h-[140px] leading-5 font-sans text-foreground placeholder:text-muted-foreground/60 transition-all shadow-2xs overflow-hidden"
-                    />
-
-                    {/* Botón enviar circular característico de WhatsApp */}
-                    <button
-                      type="button"
-                      disabled={busy || !draft.trim() || isAutomationActive}
-                      onClick={() => void handleSend()}
-                      title="Enviar mensaje (Enter)"
-                      className="size-10 rounded-full bg-[#00a884] dark:bg-[#00a884] text-white flex items-center justify-center shadow-sm hover:brightness-110 active:scale-95 transition-all shrink-0 disabled:opacity-35 disabled:hover:brightness-100 disabled:active:scale-100"
-                    >
-                      <SendHorizontal className="size-5 translate-x-0.5" />
-                    </button>
-                  </div>
+                  )}
+                  <ChatComposer
+                    draft={draft}
+                    onDraftChange={setComposerDraft}
+                    onSend={() => void handleSend()}
+                    isAutomationActive={isAutomationActive}
+                    isClosedRecord={isClosedRecord}
+                    assignedAgentName={assignedAgentName}
+                    busy={busy}
+                    pendingAttachment={pendingAttachment}
+                    onClearPendingAttachment={clearPendingAttachment}
+                    replyingToMessage={replyingToMessage}
+                    onClearReply={() => setReplyingToMessage(null)}
+                    onOpenTemplateModal={() => setIsTemplateModalOpen(true)}
+                    onPickKind={openFilePicker}
+                    onFilePicked={handlePickedFile}
+                    isQuickReplyOpen={isQuickReplyOpen}
+                    quickReplyFiltered={quickReplyFiltered}
+                    quickReplySelectedIndex={quickReplySelectedIndex}
+                    onSelectQuickReply={selectQuickReply}
+                    onQuickReplyKeyDown={handleQuickReplyKeyDown}
+                    chatInputRef={chatInputRef}
+                    fileInputRef={fileInputRef}
+                  />
                 </div>
               )}
               {/* <div className="shrink-0 max-h-[40%] overflow-y-auto">
@@ -1983,7 +2034,7 @@ export function OperationalInbox({
 
         {/* Panel de detalles del cliente/caso: en desktop como sidebar inline */}
         {detailsOpen ? (
-          <div className="hidden lg:flex lg:col-span-3 min-h-0 h-full flex-col gap-2">
+          <div className="hidden lg:flex lg:col-span-3 min-h-0 min-w-0 h-full flex-col gap-2 overflow-hidden">
             <div className="bg-card border border-border rounded-xl px-3 py-2 flex items-center justify-between shrink-0">
               <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
                 Detalles
@@ -2014,7 +2065,9 @@ export function OperationalInbox({
             </div>
             <div className="flex-1 min-h-0 overflow-y-auto space-y-4">
               <CasePanel
+                key={selectedId ?? "none"}
                 caseDto={activeCase}
+                loadingThread={loadingThread}
                 customerName={
                   selectedCustomer?.fullName ||
                   (selected ? conversationDisplayName(selected) : undefined)
@@ -2028,7 +2081,14 @@ export function OperationalInbox({
                 canWrite={canWriteCase}
                 departments={departments}
                 agents={directory}
+                currentUserDepartmentId={session?.primaryDepartmentId ?? undefined}
+                currentDepartmentIds={session?.departmentIds}
                 assignedAgentName={assignedAgentName}
+                automationDisabledReason={
+                  automationState?.disabledReason ??
+                  activeCase?.automation?.disabledReason ??
+                  selected?.activeCase?.disabledReason
+                }
                 onOpenSummary={() => {
                   if (activeCase) void loadCaseSummary(activeCase.id);
                   setSummaryOpen(true);
@@ -2036,7 +2096,24 @@ export function OperationalInbox({
                 onSyncData={() => void (syncCaseData ? syncCaseData() : syncBalance())}
                 onSyncBalance={() => void (syncCaseData ? syncCaseData() : syncBalance())}
                 onDiagnose={(contractId) => void diagnoseCase(contractId)}
-                onComplete={(closeReason, note) => void handleComplete(closeReason, note)}
+                onCloseConversation={
+                  !activeCase &&
+                  selected &&
+                  (selected.status === "open" || selected.status === "pending")
+                    ? handleCloseConversation
+                    : undefined
+                }
+                onDeriveConversation={
+                  selected &&
+                  (!activeCase ||
+                    activeCase.status === "COMPLETED" ||
+                    activeCase.status === "EXPIRED" ||
+                    activeCase.status === "CANCELLED")
+                    ? handleDeriveConversation
+                    : undefined
+                }
+                conversationStatus={selected?.status}
+                onComplete={(closeReason, note) => handleComplete(closeReason, note)}
                 onSchedule={(at, reason) => void handleSchedule(at, reason)}
                 onCancel={(reason) => void cancel(reason)}
                 onTransfer={(toDepartmentId, reason, toAgentId) =>
@@ -2077,7 +2154,9 @@ export function OperationalInbox({
           </div>
           <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4">
             <CasePanel
+              key={`mobile-${selectedId ?? "none"}`}
               caseDto={activeCase}
+              loadingThread={loadingThread}
               customerName={
                 selectedCustomer?.fullName ||
                 (selected ? conversationDisplayName(selected) : undefined)
@@ -2091,7 +2170,14 @@ export function OperationalInbox({
               canWrite={canWriteCase}
               departments={departments}
               agents={directory}
+              currentUserDepartmentId={session?.primaryDepartmentId ?? undefined}
+              currentDepartmentIds={session?.departmentIds}
               assignedAgentName={assignedAgentName}
+              automationDisabledReason={
+                automationState?.disabledReason ??
+                activeCase?.automation?.disabledReason ??
+                selected?.activeCase?.disabledReason
+              }
               onOpenSummary={() => {
                 if (activeCase) void loadCaseSummary(activeCase.id);
                 setSummaryOpen(true);
@@ -2099,7 +2185,24 @@ export function OperationalInbox({
               onSyncData={() => void (syncCaseData ? syncCaseData() : syncBalance())}
               onSyncBalance={() => void (syncCaseData ? syncCaseData() : syncBalance())}
               onDiagnose={(contractId) => void diagnoseCase(contractId)}
-              onComplete={(closeReason, note) => void handleComplete(closeReason, note)}
+              onCloseConversation={
+                !activeCase &&
+                selected &&
+                (selected.status === "open" || selected.status === "pending")
+                  ? handleCloseConversation
+                  : undefined
+              }
+              onDeriveConversation={
+                selected &&
+                (!activeCase ||
+                  activeCase.status === "COMPLETED" ||
+                  activeCase.status === "EXPIRED" ||
+                  activeCase.status === "CANCELLED")
+                  ? handleDeriveConversation
+                  : undefined
+              }
+              conversationStatus={selected?.status}
+              onComplete={(closeReason, note) => handleComplete(closeReason, note)}
               onSchedule={(at, reason) => void handleSchedule(at, reason)}
               onCancel={(reason) => void cancel(reason)}
               onTransfer={(toDepartmentId, reason, toAgentId) =>
@@ -2114,10 +2217,12 @@ export function OperationalInbox({
       </Sheet>
 
       <CaseSummaryDialog
+        key={`summary-${selectedId ?? "none"}`}
         open={summaryOpen}
         onOpenChange={setSummaryOpen}
         summary={caseSummary}
         timeline={caseTimeline}
+        caseDto={activeCase}
         departments={departments}
         onClaim={
           activeCase?.assignedAgentId == null
@@ -2146,13 +2251,20 @@ export function OperationalInbox({
       />
 
       <ContactDialog
+        key={`contact-${selectedId ?? "none"}`}
         open={contactDialogOpen}
         onOpenChange={setContactDialogOpen}
         customer={selectedCustomer}
         initialPhone={selected?.waPhone}
         initialName={selected?.waProfileName ?? undefined}
         onSuccess={(saved: CustomerDto) => {
-          setSelectedCustomer(saved);
+          const targetConversationId = selected?.id;
+          if (targetConversationId) {
+            setCustomerEntry({
+              conversationId: targetConversationId,
+              customer: saved,
+            });
+          }
           void reload({ silent: true });
         }}
       />
@@ -2160,7 +2272,15 @@ export function OperationalInbox({
       <ScheduleCaseModal
         open={scheduleModalOpen}
         onOpenChange={setScheduleModalOpen}
+        currentScheduleTag={extractSchedulingMetadata(activeCase)?.scheduleTag}
         onConfirm={handleSchedule}
+        busy={busy}
+      />
+
+      <CloseConversationModal
+        open={closeConfirmOpen}
+        onOpenChange={setCloseConfirmOpen}
+        onConfirm={confirmCloseConversation}
         busy={busy}
       />
     </div>

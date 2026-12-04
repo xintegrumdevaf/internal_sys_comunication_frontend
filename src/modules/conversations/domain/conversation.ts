@@ -13,6 +13,8 @@ export type MessageType =
   | "document"
   | "file"
   | "location"
+  | "contact"
+  | "contacts"
   | "sticker"
   | "unsupported";
 

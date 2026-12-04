@@ -1,30 +1,42 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useCallback } from "react";
 import { SettingsPage } from "@/modules/settings/pages/SettingsPage";
+import type { SettingsTab } from "@/modules/settings/ui/SettingsView";
 
-const VALID_TABS = new Set(["channels", "ai", "network", "coverage"] as const);
-export type SettingsTab = "channels" | "ai" | "network" | "coverage";
+const VALID_SETTINGS_TABS: readonly SettingsTab[] = [
+  "channels",
+  "ai",
+  "network",
+  "coverage",
+  "telegram",
+  "session",
+] as const;
 
 export const Route = createFileRoute("/configuracion")({
   validateSearch: (search: Record<string, unknown>): { tab?: SettingsTab } => {
-    const raw = typeof search.tab === "string" ? search.tab : undefined;
-    return raw && VALID_TABS.has(raw as SettingsTab) ? { tab: raw as SettingsTab } : {};
+    const rawTab = typeof search.tab === "string" ? search.tab : undefined;
+    const tab =
+      rawTab && (VALID_SETTINGS_TABS as readonly string[]).includes(rawTab)
+        ? (rawTab as SettingsTab)
+        : undefined;
+    return { tab };
   },
   component: ConfiguracionRoute,
 });
 
 function ConfiguracionRoute() {
-  const { tab } = Route.useSearch();
   const navigate = Route.useNavigate();
+  const { tab } = Route.useSearch();
 
-  return (
-    <SettingsPage
-      tab={tab}
-      onTabChange={(nextTab) => {
-        void navigate({
-          search: (prev) => ({ ...prev, tab: nextTab }),
-          replace: true,
-        });
-      }}
-    />
+  const handleTabChange = useCallback(
+    (nextTab: SettingsTab) => {
+      void navigate({
+        search: { tab: nextTab },
+        replace: true,
+      });
+    },
+    [navigate],
   );
+
+  return <SettingsPage activeTab={tab} onTabChange={handleTabChange} />;
 }

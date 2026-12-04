@@ -1,7 +1,6 @@
 import { useSession } from "@/modules/identity/application/use-session";
 import { isSupportManager } from "@/modules/identity/domain/session";
 import { useState, useEffect } from "react";
-import type { SettingsTab } from "@/routes/configuracion";
 import {
   MessageSquare,
   Server,
@@ -15,6 +14,8 @@ import {
   Save,
   ExternalLink,
   MapPin,
+  Send,
+  ShieldCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -44,6 +45,8 @@ import { WhatsAppChannelsCard } from "./WhatsAppChannelsCard";
 import { AISettingsCard } from "./AISettingsCard";
 import { CoverageSettingsCard } from "./CoverageSettingsCard";
 import { NetworkSettingsCard } from "./NetworkSettingsCard";
+import { TelegramSettingsCard } from "./TelegramSettingsCard";
+import { SessionPolicyCard } from "./SessionPolicyCard";
 import { settingsApi } from "../infrastructure/settings.api";
 import type {
   WhatsAppChannelSettings,
@@ -196,16 +199,30 @@ const DEFAULT_OLLAMA_MODELS: ListAiModelsResult = {
   ],
 };
 
-export function SettingsView(props: {
-  tab?: SettingsTab;
+export type SettingsTab = "channels" | "ai" | "network" | "coverage" | "telegram" | "session";
+type ConfigurableSettingsTab = "channels" | "ai" | "network" | "coverage";
+
+const ALL_ADMIN_TABS: SettingsTab[] = [
+  "channels",
+  "ai",
+  "network",
+  "coverage",
+  "telegram",
+  "session",
+];
+
+type SettingsViewProps = {
+  activeTab?: SettingsTab;
   onTabChange?: (tab: SettingsTab) => void;
-} = {}) {
+};
+
+export function SettingsView({ activeTab, onTabChange }: SettingsViewProps = {}) {
   const session = useSession();
   const isAdmin = session?.role === "admin";
   const [allowedTabs, setAllowedTabs] = useState<SettingsTab[]>(
-    isAdmin ? ["channels", "ai", "network", "coverage"] : ["network"],
+    isAdmin ? ALL_ADMIN_TABS : ["network", "coverage"],
   );
-  const [tabDepartments, setTabDepartments] = useState<Record<SettingsTab, string[]>>({
+  const [tabDepartments, setTabDepartments] = useState<Record<ConfigurableSettingsTab, string[]>>({
     channels: [],
     ai: [],
     network: [],
@@ -215,10 +232,10 @@ export function SettingsView(props: {
   const [savingAccessPolicy, setSavingAccessPolicy] = useState(false);
 
   const defaultTab: SettingsTab = isAdmin ? "channels" : (allowedTabs[0] ?? "network");
-  const activeTab: SettingsTab =
-    props.tab && allowedTabs.includes(props.tab)
-      ? props.tab
-      : defaultTab;
+  const resolvedTab: SettingsTab =
+    activeTab && allowedTabs.includes(activeTab) ? activeTab : defaultTab;
+  const [localTab, setLocalTab] = useState<SettingsTab>(resolvedTab);
+  const currentTab: SettingsTab = activeTab ? resolvedTab : localTab;
   const [loading, setLoading] = useState(true);
   const [savingChannels, setSavingChannels] = useState(false);
   const [savingAi, setSavingAi] = useState(false);
@@ -279,24 +296,24 @@ export function SettingsView(props: {
   const [showGeminiKey, setShowGeminiKey] = useState(false);
 
   const loadData = async () => {
-    try {
-      const policyData = await settingsApi.getAccessPolicy();
-      setAllowedTabs(policyData.allowedTabs);
-      if (policyData.tabDepartments) {
-        setTabDepartments(policyData.tabDepartments);
-      }
-    } catch {
-      // fallback a defaults por rol
-    }
-
     if (!isAdmin) {
-      setLoading(false);
+      setLoading(true);
+      try {
+        const policyData = await settingsApi.getAccessPolicy();
+        setAllowedTabs(policyData.allowedTabs);
+        if (policyData.tabDepartments) {
+          setTabDepartments(policyData.tabDepartments);
+        }
+      } catch {
+        // fallback a defaults por rol
+      } finally {
+        setLoading(false);
+      }
       return;
     }
+
     setLoading(true);
     try {
-      const depts = await settingsApi.listDepartments().catch(() => []);
-      setAllDepartments(depts.map((d) => ({ id: d.id, name: d.name })));
       const [settingsData, statusData] = await Promise.all([
         settingsApi.getSettings(),
         settingsApi.getSetupStatus(),
@@ -304,6 +321,20 @@ export function SettingsView(props: {
       setChannels(settingsData.channels);
       setAi(settingsData.ai);
       setSetupStatus(statusData);
+      void settingsApi
+        .getAccessPolicy()
+        .then((policyData) => {
+          if (policyData.tabDepartments) {
+            setTabDepartments(policyData.tabDepartments);
+          }
+        })
+        .catch(() => {});
+      void settingsApi
+        .listDepartments()
+        .then((depts) => {
+          setAllDepartments(depts.map((d) => ({ id: d.id, name: d.name })));
+        })
+        .catch(() => {});
       if (settingsData.ai.geminiApiKey) {
         void settingsApi
           .listAiModels({ provider: "gemini", apiKey: settingsData.ai.geminiApiKey })
@@ -435,78 +466,88 @@ export function SettingsView(props: {
     <div className="space-y-6">
       {/* Header Resumen de Estado (solo admin) */}
       {isAdmin && (
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <Card className="p-4 border-border bg-card">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs text-muted-foreground font-medium">Canal Activo</p>
-              <h4 className="text-sm font-bold uppercase tracking-wider mt-0.5">
-                {channels.provider === "meta" ? "Meta Cloud API" : "Zernio Coexistence"}
-              </h4>
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <Card className="p-4 border-border bg-card">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs text-muted-foreground font-medium">Canal Activo</p>
+                <h4 className="text-sm font-bold uppercase tracking-wider mt-0.5">
+                  {channels.provider === "meta" ? "Meta Cloud API" : "Zernio Coexistence"}
+                </h4>
+              </div>
+              <Badge variant={setupStatus?.isChannelConfigured ? "default" : "destructive"}>
+                {setupStatus?.isChannelConfigured ? "Conectado" : "Pendiente"}
+              </Badge>
             </div>
-            <Badge variant={setupStatus?.isChannelConfigured ? "default" : "destructive"}>
-              {setupStatus?.isChannelConfigured ? "Conectado" : "Pendiente"}
-            </Badge>
-          </div>
-        </Card>
+          </Card>
 
-        <Card className="p-4 border-border bg-card">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs text-muted-foreground font-medium">Proveedor IA</p>
-              <h4 className="text-sm font-bold uppercase tracking-wider mt-0.5">
-                {ai.provider === "gemini" ? "Google Gemini" : "Ollama Local"}
-              </h4>
+          <Card className="p-4 border-border bg-card">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs text-muted-foreground font-medium">Proveedor IA</p>
+                <h4 className="text-sm font-bold uppercase tracking-wider mt-0.5">
+                  {ai.provider === "gemini" ? "Google Gemini" : "Ollama Local"}
+                </h4>
+              </div>
+              <Badge variant={setupStatus?.isAiConfigured ? "default" : "destructive"}>
+                {setupStatus?.isAiConfigured ? "Listo" : "Incompleto"}
+              </Badge>
             </div>
-            <Badge variant={setupStatus?.isAiConfigured ? "default" : "destructive"}>
-              {setupStatus?.isAiConfigured ? "Listo" : "Incompleto"}
-            </Badge>
-          </div>
-        </Card>
+          </Card>
 
-        <Card className="p-4 border-border bg-card">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs text-muted-foreground font-medium">Modelo Principal</p>
-              <h4 className="text-sm font-mono font-medium truncate max-w-[140px] mt-0.5">
-                {ai.provider === "gemini" ? ai.geminiModel : ai.ollamaModel}
-              </h4>
+          <Card className="p-4 border-border bg-card">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs text-muted-foreground font-medium">Modelo Principal</p>
+                <h4 className="text-sm font-mono font-medium truncate max-w-[140px] mt-0.5">
+                  {ai.provider === "gemini" ? ai.geminiModel : ai.ollamaModel}
+                </h4>
+              </div>
+              <Badge variant="outline" className="text-[10px]">
+                {ai.provider === "gemini" ? "Cloud" : "Local"}
+              </Badge>
             </div>
-            <Badge variant="outline" className="text-[10px]">
-              {ai.provider === "gemini" ? "Cloud" : "Local"}
-            </Badge>
-          </div>
-        </Card>
+          </Card>
 
-        <Card className="p-4 border-border bg-card">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs text-muted-foreground font-medium">Estado General</p>
-              <h4 className="text-sm font-bold mt-0.5">
-                {setupStatus?.isInitialSetupComplete ? "Operativo 100%" : "Setup Parcial"}
-              </h4>
+          <Card className="p-4 border-border bg-card">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs text-muted-foreground font-medium">Estado General</p>
+                <h4 className="text-sm font-bold mt-0.5">
+                  {setupStatus?.isInitialSetupComplete ? "Operativo 100%" : "Setup Parcial"}
+                </h4>
+              </div>
+              <div className="flex items-center">
+                {setupStatus?.isInitialSetupComplete ? (
+                  <CheckCircle2 className="size-5 text-emerald-500" />
+                ) : (
+                  <AlertTriangle className="size-5 text-amber-500" />
+                )}
+              </div>
             </div>
-            <div className="flex items-center">
-              {setupStatus?.isInitialSetupComplete ? (
-                <CheckCircle2 className="size-5 text-emerald-500" />
-              ) : (
-                <AlertTriangle className="size-5 text-amber-500" />
-              )}
-            </div>
-          </div>
-        </Card>
-      </div>
+          </Card>
+        </div>
       )}
 
       {/* Tabs Principales de Configuración */}
       <Tabs
-        value={activeTab}
-        onValueChange={(value) => props.onTabChange?.(value as SettingsTab)}
+        value={currentTab}
+        onValueChange={(value) => {
+          const next = value as SettingsTab;
+          setLocalTab(next);
+          onTabChange?.(next);
+        }}
         className="space-y-6"
       >
         <TabsList
-          className="grid max-w-2xl"
-          style={{ gridTemplateColumns: `repeat(${Math.max(1, allowedTabs.length)}, minmax(0, 1fr))` }}
+          className={`grid ${isAdmin ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 max-w-5xl h-auto" : "max-w-xl h-auto"}`}
+          style={
+            isAdmin
+              ? undefined
+              : {
+                  gridTemplateColumns: `repeat(${Math.max(1, allowedTabs.length)}, minmax(0, 1fr))`,
+                }
+          }
         >
           {allowedTabs.includes("channels") && (
             <TabsTrigger value="channels" className="gap-2">
@@ -530,6 +571,18 @@ export function SettingsView(props: {
             <TabsTrigger value="coverage" className="gap-2">
               <MapPin className="size-4" />
               Cobertura KML
+            </TabsTrigger>
+          )}
+          {isAdmin && (
+            <TabsTrigger value="telegram" className="gap-2">
+              <Send className="size-4 text-sky-500" />
+              Telegram Ops
+            </TabsTrigger>
+          )}
+          {isAdmin && (
+            <TabsTrigger value="session" className="gap-2">
+              <ShieldCheck className="size-4 text-emerald-500" />
+              Sesión y Seguridad
             </TabsTrigger>
           )}
         </TabsList>
@@ -576,6 +629,20 @@ export function SettingsView(props: {
         <TabsContent value="coverage" className="space-y-6">
           <CoverageSettingsCard />
         </TabsContent>
+
+        {/* --- Pestaña: Telegram Ops & Centinela --- */}
+        {isAdmin && (
+          <TabsContent value="telegram" className="space-y-6">
+            <TelegramSettingsCard />
+          </TabsContent>
+        )}
+
+        {/* --- Pestaña: Sesión y Seguridad --- */}
+        {isAdmin && (
+          <TabsContent value="session" className="space-y-6">
+            <SessionPolicyCard />
+          </TabsContent>
+        )}
       </Tabs>
 
       {isAdmin && allDepartments.length > 0 && (
@@ -584,7 +651,8 @@ export function SettingsView(props: {
             <div>
               <h3 className="text-sm font-semibold">Permisos de Configuración por Departamento</h3>
               <p className="text-xs text-muted-foreground">
-                Marca qué departamentos pueden ver y gestionar cada panel de configuración (los administradores siempre tienen acceso total).
+                Marca qué departamentos pueden ver y gestionar cada panel de configuración (los
+                administradores siempre tienen acceso total).
               </p>
             </div>
             <button
