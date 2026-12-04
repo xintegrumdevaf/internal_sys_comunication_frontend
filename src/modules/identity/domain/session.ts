@@ -96,7 +96,7 @@ export function isAdminRole(user: Pick<SessionUser, "role"> | null | undefined):
 export function isSupportManager(user: SessionUser | null | undefined): boolean {
   if (!user) return false;
   if (user.role === "admin") return true;
-  if (user.role === "manager") {
+  if (user.role === "manager" || user.role === "agent") {
     const slug = (user.departmentSlug || "").toLowerCase();
     const name = (user.departmentName || "").toLowerCase();
     return (

@@ -89,6 +89,8 @@ export function modulesForSession(session: SessionUser | null | undefined): NavI
       { label: "Configuración", to: "/configuracion", adminOnly: true },
       { label: "Auditoría", to: "/auditoria", adminOnly: true },
     );
+  } else if (isSupportManager(session)) {
+    base.push({ label: "Configuración", to: "/configuracion" });
   }
   return base;
 }

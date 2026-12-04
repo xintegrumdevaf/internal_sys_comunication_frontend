@@ -1,6 +1,7 @@
 import { useSession } from "@/modules/identity/application/use-session";
 import { isSupportManager } from "@/modules/identity/domain/session";
 import { useState, useEffect } from "react";
+import type { SettingsTab } from "@/routes/configuracion";
 import {
   MessageSquare,
   Server,
@@ -195,10 +196,29 @@ const DEFAULT_OLLAMA_MODELS: ListAiModelsResult = {
   ],
 };
 
-export function SettingsView() {
+export function SettingsView(props: {
+  tab?: SettingsTab;
+  onTabChange?: (tab: SettingsTab) => void;
+} = {}) {
   const session = useSession();
   const isAdmin = session?.role === "admin";
-  const defaultTab = isAdmin ? "channels" : "network";
+  const [allowedTabs, setAllowedTabs] = useState<SettingsTab[]>(
+    isAdmin ? ["channels", "ai", "network", "coverage"] : ["network"],
+  );
+  const [tabDepartments, setTabDepartments] = useState<Record<SettingsTab, string[]>>({
+    channels: [],
+    ai: [],
+    network: [],
+    coverage: [],
+  });
+  const [allDepartments, setAllDepartments] = useState<Array<{ id: string; name: string }>>([]);
+  const [savingAccessPolicy, setSavingAccessPolicy] = useState(false);
+
+  const defaultTab: SettingsTab = isAdmin ? "channels" : (allowedTabs[0] ?? "network");
+  const activeTab: SettingsTab =
+    props.tab && allowedTabs.includes(props.tab)
+      ? props.tab
+      : defaultTab;
   const [loading, setLoading] = useState(true);
   const [savingChannels, setSavingChannels] = useState(false);
   const [savingAi, setSavingAi] = useState(false);
@@ -259,8 +279,24 @@ export function SettingsView() {
   const [showGeminiKey, setShowGeminiKey] = useState(false);
 
   const loadData = async () => {
+    try {
+      const policyData = await settingsApi.getAccessPolicy();
+      setAllowedTabs(policyData.allowedTabs);
+      if (policyData.tabDepartments) {
+        setTabDepartments(policyData.tabDepartments);
+      }
+    } catch {
+      // fallback a defaults por rol
+    }
+
+    if (!isAdmin) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
+      const depts = await settingsApi.listDepartments().catch(() => []);
+      setAllDepartments(depts.map((d) => ({ id: d.id, name: d.name })));
       const [settingsData, statusData] = await Promise.all([
         settingsApi.getSettings(),
         settingsApi.getSetupStatus(),
@@ -397,7 +433,8 @@ export function SettingsView() {
 
   return (
     <div className="space-y-6">
-      {/* Header Resumen de Estado */}
+      {/* Header Resumen de Estado (solo admin) */}
+      {isAdmin && (
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <Card className="p-4 border-border bg-card">
           <div className="flex items-center justify-between">
@@ -459,30 +496,42 @@ export function SettingsView() {
           </div>
         </Card>
       </div>
+      )}
 
       {/* Tabs Principales de Configuración */}
-      <Tabs defaultValue={defaultTab} className="space-y-6">
-        <TabsList className={`grid max-w-2xl ${isAdmin ? "grid-cols-4" : "grid-cols-2"}`}>
-          {isAdmin && (
+      <Tabs
+        value={activeTab}
+        onValueChange={(value) => props.onTabChange?.(value as SettingsTab)}
+        className="space-y-6"
+      >
+        <TabsList
+          className="grid max-w-2xl"
+          style={{ gridTemplateColumns: `repeat(${Math.max(1, allowedTabs.length)}, minmax(0, 1fr))` }}
+        >
+          {allowedTabs.includes("channels") && (
             <TabsTrigger value="channels" className="gap-2">
               <MessageSquare className="size-4" />
               Canales de Mensajería
             </TabsTrigger>
           )}
-          {isAdmin && (
+          {allowedTabs.includes("ai") && (
             <TabsTrigger value="ai" className="gap-2">
               <Bot className="size-4" />
               Inteligencia Artificial
             </TabsTrigger>
           )}
-          <TabsTrigger value="network" className="gap-2">
-            <Server className="size-4" />
-            Routers y OLTs
-          </TabsTrigger>
-          <TabsTrigger value="coverage" className="gap-2">
-            <MapPin className="size-4" />
-            Cobertura KML
-          </TabsTrigger>
+          {allowedTabs.includes("network") && (
+            <TabsTrigger value="network" className="gap-2">
+              <Server className="size-4" />
+              Routers y OLTs
+            </TabsTrigger>
+          )}
+          {allowedTabs.includes("coverage") && (
+            <TabsTrigger value="coverage" className="gap-2">
+              <MapPin className="size-4" />
+              Cobertura KML
+            </TabsTrigger>
+          )}
         </TabsList>
 
         {/* --- Pestaña: Canales de Mensajería --- */}
@@ -528,6 +577,78 @@ export function SettingsView() {
           <CoverageSettingsCard />
         </TabsContent>
       </Tabs>
+
+      {isAdmin && allDepartments.length > 0 && (
+        <div className="rounded-xl border border-border bg-card p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-semibold">Permisos de Configuración por Departamento</h3>
+              <p className="text-xs text-muted-foreground">
+                Marca qué departamentos pueden ver y gestionar cada panel de configuración (los administradores siempre tienen acceso total).
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={savingAccessPolicy}
+              onClick={async () => {
+                setSavingAccessPolicy(true);
+                try {
+                  await settingsApi.updateAccessPolicy(tabDepartments);
+                  toast.success("Permisos por departamento guardados");
+                } catch {
+                  toast.error("No se pudieron guardar los permisos");
+                } finally {
+                  setSavingAccessPolicy(false);
+                }
+              }}
+              className="rounded-lg bg-primary px-3.5 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50 cursor-pointer"
+            >
+              {savingAccessPolicy ? "Guardando..." : "Guardar permisos"}
+            </button>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            {(
+              [
+                { key: "network", label: "Routers y OLTs" },
+                { key: "coverage", label: "Cobertura KML" },
+                { key: "channels", label: "Canales de Mensajería" },
+                { key: "ai", label: "Inteligencia Artificial" },
+              ] as const
+            ).map((item) => (
+              <div key={item.key} className="rounded-lg border border-border/70 p-3 space-y-2">
+                <p className="text-xs font-semibold">{item.label}</p>
+                <div className="flex flex-wrap gap-2">
+                  {allDepartments.map((dept) => {
+                    const checked = (tabDepartments[item.key] ?? []).includes(dept.id);
+                    return (
+                      <label
+                        key={dept.id}
+                        className="flex items-center gap-1.5 rounded-md border border-border/60 px-2 py-1 text-xs cursor-pointer hover:bg-muted/50"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            setTabDepartments((prev) => {
+                              const current = prev[item.key] ?? [];
+                              const next = e.target.checked
+                                ? [...new Set([...current, dept.id])]
+                                : current.filter((id) => id !== dept.id);
+                              return { ...prev, [item.key]: next };
+                            });
+                          }}
+                        />
+                        <span>{dept.name}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

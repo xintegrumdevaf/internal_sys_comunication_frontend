@@ -29,6 +29,8 @@ export function listConversations(filter?: {
   departmentId?: string;
   userId?: string;
   status?: ConversationStatus;
+  limit?: number;
+  offset?: number;
 }): Promise<ConversationDto[]> {
   return apiGet<ConversationDto[]>("/api/conversations", { query: filter });
 }

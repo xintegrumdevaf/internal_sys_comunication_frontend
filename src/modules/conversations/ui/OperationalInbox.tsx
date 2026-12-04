@@ -374,6 +374,9 @@ export function OperationalInbox({
     syncBalance,
     sendReply,
     sendTemplate,
+    hasMore,
+    loadingMore,
+    loadMore,
   } = useOperationalInbox({
     departmentId,
     agentId: agentIdParam,
@@ -1121,7 +1124,15 @@ export function OperationalInbox({
               {connected ? "En vivo" : "Reconectando…"}
             </span>
           </div>
-          <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-border">
+          <div
+            className="flex-1 min-h-0 overflow-y-auto divide-y divide-border"
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              if (hasMore && !loadingMore && el.scrollTop + el.clientHeight >= el.scrollHeight - 120) {
+                void loadMore();
+              }
+            }}
+          >
             {filteredConversations.map((c) => {
               const active = c.id === selectedId;
               const sla = calculateConversationSla(c, slaConfig);
@@ -1280,6 +1291,11 @@ export function OperationalInbox({
                 </button>
               );
             })}
+            {loadingMore && (
+              <div className="p-3 text-center text-[11px] text-muted-foreground">
+                Cargando más conversaciones…
+              </div>
+            )}
             {!loading && filteredConversations.length === 0 && (
               <div className="p-8 text-center">
                 <UserRound className="size-8 text-muted-foreground/40 mx-auto mb-2" />
@@ -1326,11 +1342,17 @@ export function OperationalInbox({
                         type="button"
                         onClick={() => void handleOpenContact()}
                         className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold text-muted-foreground hover:text-primary bg-muted/70 hover:bg-primary/10 border border-border transition cursor-pointer shrink-0"
-                        title="Editar datos del contacto (Nombre, cédula, contratos ISP, etiquetas)"
+                        title={
+                          selectedCustomer
+                            ? "Editar datos del contacto (Nombre, cédula, contratos ISP, etiquetas)"
+                            : "Registrar contacto en el directorio"
+                        }
                       >
                         <Edit2 className="size-2.5 text-primary" />
-                        <span className="hidden sm:inline">Editar contacto</span>
-                        <span className="sm:hidden">Editar</span>
+                        <span className="hidden sm:inline">
+                          {selectedCustomer ? "Editar contacto" : "Crear contacto"}
+                        </span>
+                        <span className="sm:hidden">{selectedCustomer ? "Editar" : "Crear"}</span>
                       </button>
                     </div>
                     <div className="flex items-center gap-1.5 text-[10px] sm:text-[11px] text-muted-foreground truncate">

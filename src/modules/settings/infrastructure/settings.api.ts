@@ -281,4 +281,35 @@ export const settingsApi = {
       data: { exportedAt: string; routers: NetworkRouterConfig[] };
     }>(res);
   },
+
+  getAccessPolicy: async (): Promise<{
+    allowedTabs: Array<"channels" | "ai" | "network" | "coverage">;
+    tabDepartments?: Record<"channels" | "ai" | "network" | "coverage", string[]>;
+  }> => {
+    const res = await apiGet<{
+      data: {
+        allowedTabs: Array<"channels" | "ai" | "network" | "coverage">;
+        tabDepartments?: Record<"channels" | "ai" | "network" | "coverage", string[]>;
+      };
+    }>("/api/settings/access-policy");
+    return unwrap(res);
+  },
+
+  listDepartments: async (): Promise<Array<{ id: string; name: string }>> => {
+    const res = await apiGet<{ data: Array<{ id: string; name: string }> }>("/api/departments");
+    return unwrap(res);
+  },
+
+  updateAccessPolicy: async (
+    tabDepartments: Record<"channels" | "ai" | "network" | "coverage", string[]>,
+  ): Promise<{
+    tabDepartments: Record<"channels" | "ai" | "network" | "coverage", string[]>;
+  }> => {
+    const res = await apiPut<{
+      data: {
+        tabDepartments: Record<"channels" | "ai" | "network" | "coverage", string[]>;
+      };
+    }>("/api/admin/settings/access-policy", { tabDepartments });
+    return unwrap(res);
+  },
 };

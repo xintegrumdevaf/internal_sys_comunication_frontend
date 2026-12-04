@@ -19,8 +19,11 @@ import {
   FileText,
   Image as ImageIcon,
   MapPin,
+  MessageSquare,
   Navigation,
+  Phone,
   Reply,
+  User,
   Video as VideoIcon,
 } from "lucide-react";
 import type { MessageDto } from "@/modules/conversations/domain/conversation";
@@ -492,6 +495,58 @@ export function MessageMediaBody({
           </div>
         )}
       </div>
+    );
+  }
+
+  const isContactCard =
+    message.type === "contact" ||
+    message.type === "contacts" ||
+    bodyText.startsWith("👤 ");
+
+  if (isContactCard && bodyText) {
+    const lines = bodyText
+      .replace(/\\n/g, "\n")
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const contactName = (lines[0] || "Contacto").replace(/^👤\s*/, "").trim() || "Contacto";
+    const phoneLine = lines.find((l) => l.startsWith("📱")) ?? displayCaption ?? "";
+    const phoneMatch = phoneLine.match(/(\+?\d[\d\s-]{6,}\d)/);
+    const contactPhone = phoneMatch ? phoneMatch[1].replace(/\s+/g, " ").trim() : null;
+    const searchTarget = contactPhone ? contactPhone.replace(/[^\d+]/g, "") : contactName;
+
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          window.location.assign(`/bandeja?search=${encodeURIComponent(searchTarget)}`);
+        }}
+        className="flex w-full min-w-[210px] max-w-[280px] flex-col gap-2 rounded-xl border border-border/70 bg-background/70 p-2.5 text-left transition hover:bg-background/95 cursor-pointer"
+        title="Presiona para buscar e ir a la conversación"
+      >
+        <div className="flex items-center gap-2.5">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
+            <User className="size-4" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold">{contactName}</p>
+            {contactPhone ? (
+              <p className="flex items-center gap-1 truncate text-xs text-muted-foreground">
+                <Phone className="size-3 shrink-0" />
+                <span>{contactPhone}</span>
+              </p>
+            ) : (
+              <p className="truncate text-[11px] text-muted-foreground">
+                Contacto compartido
+              </p>
+            )}
+          </div>
+        </div>
+        <div className="flex items-center justify-center gap-1.5 border-t border-border/60 pt-1.5 text-xs font-medium text-primary">
+          <MessageSquare className="size-3.5" />
+          <span>Ir a conversación</span>
+        </div>
+      </button>
     );
   }
 

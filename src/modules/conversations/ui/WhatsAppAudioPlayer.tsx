@@ -228,7 +228,7 @@ export function WhatsAppAudioPlayer({
 
   return (
     <div
-      className={`relative flex items-center gap-2.5 p-2 rounded-2xl select-none transition-all ${
+      className={`relative flex items-center gap-3 px-3 py-2.5 min-w-[265px] sm:min-w-[305px] rounded-2xl select-none transition-all ${
         isOutgoing
           ? "bg-emerald-950/20 text-emerald-950 dark:bg-emerald-500/10 dark:text-emerald-100"
           : "bg-muted/60 text-foreground"
@@ -322,7 +322,7 @@ export function WhatsAppAudioPlayer({
       </button>
 
       {/* 3. Seeker de Forma de Onda (Waveform Track) & Información de tiempo */}
-      <div className="flex-1 min-w-[140px] max-w-[220px] sm:max-w-[260px] flex flex-col gap-1 justify-center">
+      <div className="flex-1 min-w-[165px] sm:min-w-[200px] max-w-[240px] sm:max-w-[280px] flex flex-col gap-1.5 justify-center">
         {/* Pista interactiva de barras de audio */}
         <div
           ref={trackRef}

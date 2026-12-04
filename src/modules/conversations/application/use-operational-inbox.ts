@@ -54,6 +54,8 @@ export function useOperationalInbox(options: InboxOptions = {}) {
     enabled: boolean;
     disabledReason: string | null;
   } | null>(null);
+  const [hasMore, setHasMore] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const selectedIdRef = useRef<string | null>(null);
   selectedIdRef.current = selectedId;
   const conversationsRef = useRef<ConversationDto[]>([]);
@@ -64,11 +66,15 @@ export function useOperationalInbox(options: InboxOptions = {}) {
       if (!session) return;
       if (!opts?.silent) setLoading(true);
       try {
+        const PAGE_SIZE = 40;
         let data = await conversationGateway.listConversations({
           departmentId: options.departmentId,
           userId: options.agentId,
           status: options.status === "all" ? undefined : (options.status ?? "open"),
+          limit: PAGE_SIZE,
+          offset: 0,
         });
+        setHasMore(data.length >= PAGE_SIZE);
 
         const preferred = options.initialConversationId;
         if (preferred && !data.some((c) => c.id === preferred)) {
@@ -488,9 +494,37 @@ export function useOperationalInbox(options: InboxOptions = {}) {
     }
   };
 
+  const loadMore = useCallback(async () => {
+    if (!session || loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    try {
+      const PAGE_SIZE = 40;
+      const more = await conversationGateway.listConversations({
+        departmentId: options.departmentId,
+        userId: options.agentId,
+        status: options.status === "all" ? undefined : (options.status ?? "open"),
+        limit: PAGE_SIZE,
+        offset: conversationsRef.current.length,
+      });
+      setHasMore(more.length >= PAGE_SIZE);
+      if (more.length > 0) {
+        setConversations((prev) => {
+          const seen = new Set(prev.map((c) => c.id));
+          const fresh = more.filter((c) => !seen.has(c.id));
+          return fresh.length > 0 ? [...prev, ...fresh] : prev;
+        });
+      }
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [session, loadingMore, hasMore, options.departmentId, options.agentId, options.status]);
+
   return {
     session,
     conversations,
+    hasMore,
+    loadingMore,
+    loadMore,
     selected,
     selectedId,
     setSelectedId: selectConversation,
