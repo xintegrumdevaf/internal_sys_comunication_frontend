@@ -56,6 +56,15 @@ export function useOperationalInbox(options: InboxOptions = {}) {
   } | null>(null);
   const [hasMore, setHasMore] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  const resolvedLimitRef = useRef(40);
+  const closedLimitRef = useRef(20);
+  const singleStatusLimitRef = useRef(40);
+  const hasMoreByStatusRef = useRef<Record<ConversationStatus, boolean>>({
+    open: false,
+    pending: false,
+    resolved: true,
+    closed: true,
+  });
   const selectedIdRef = useRef<string | null>(null);
   selectedIdRef.current = selectedId;
   const conversationsRef = useRef<ConversationDto[]>([]);
@@ -66,15 +75,68 @@ export function useOperationalInbox(options: InboxOptions = {}) {
       if (!session) return;
       if (!opts?.silent) setLoading(true);
       try {
-        const PAGE_SIZE = 40;
-        let data = await conversationGateway.listConversations({
-          departmentId: options.departmentId,
-          userId: options.agentId,
-          status: options.status === "all" ? undefined : (options.status ?? "open"),
-          limit: PAGE_SIZE,
-          offset: 0,
-        });
-        setHasMore(data.length >= PAGE_SIZE);
+        let data: ConversationDto[];
+        if (options.status === "all") {
+          const resolvedLimit = resolvedLimitRef.current;
+          const closedLimit = closedLimitRef.current;
+          const [openList, pendingList, resolvedList, closedList] = await Promise.all([
+            conversationGateway.listConversations({
+              departmentId: options.departmentId,
+              userId: options.agentId,
+              status: "open",
+              limit: 300,
+              offset: 0,
+            }),
+            conversationGateway.listConversations({
+              departmentId: options.departmentId,
+              userId: options.agentId,
+              status: "pending",
+              limit: 200,
+              offset: 0,
+            }),
+            conversationGateway.listConversations({
+              departmentId: options.departmentId,
+              userId: options.agentId,
+              status: "resolved",
+              limit: resolvedLimit,
+              offset: 0,
+            }),
+            conversationGateway.listConversations({
+              departmentId: options.departmentId,
+              userId: options.agentId,
+              status: "closed",
+              limit: closedLimit,
+              offset: 0,
+            }),
+          ]);
+          const seenIds = new Set<string>();
+          data = [];
+          for (const bucket of [openList, pendingList, resolvedList, closedList]) {
+            for (const item of bucket) {
+              if (!seenIds.has(item.id)) {
+                seenIds.add(item.id);
+                data.push(item);
+              }
+            }
+          }
+          hasMoreByStatusRef.current = {
+            open: openList.length >= 300,
+            pending: pendingList.length >= 200,
+            resolved: resolvedList.length >= resolvedLimit,
+            closed: closedList.length >= closedLimit,
+          };
+          setHasMore(Object.values(hasMoreByStatusRef.current).some(Boolean));
+        } else {
+          const singleLimit = singleStatusLimitRef.current;
+          data = await conversationGateway.listConversations({
+            departmentId: options.departmentId,
+            userId: options.agentId,
+            status: options.status ?? "open",
+            limit: singleLimit,
+            offset: 0,
+          });
+          setHasMore(data.length >= singleLimit);
+        }
 
         const preferred = options.initialConversationId;
         if (preferred && !data.some((c) => c.id === preferred)) {
@@ -142,6 +204,9 @@ export function useOperationalInbox(options: InboxOptions = {}) {
   }, []);
 
   useEffect(() => {
+    resolvedLimitRef.current = 40;
+    closedLimitRef.current = 20;
+    singleStatusLimitRef.current = 40;
     void reload();
     return () => {
       setActiveChatId(null);
@@ -494,30 +559,74 @@ export function useOperationalInbox(options: InboxOptions = {}) {
     }
   };
 
-  const loadMore = useCallback(async () => {
-    if (!session || loadingMore || !hasMore) return;
-    setLoadingMore(true);
-    try {
-      const PAGE_SIZE = 40;
-      const more = await conversationGateway.listConversations({
-        departmentId: options.departmentId,
-        userId: options.agentId,
-        status: options.status === "all" ? undefined : (options.status ?? "open"),
-        limit: PAGE_SIZE,
-        offset: conversationsRef.current.length,
-      });
-      setHasMore(more.length >= PAGE_SIZE);
-      if (more.length > 0) {
-        setConversations((prev) => {
-          const seen = new Set(prev.map((c) => c.id));
-          const fresh = more.filter((c) => !seen.has(c.id));
-          return fresh.length > 0 ? [...prev, ...fresh] : prev;
-        });
+  const loadMore = useCallback(
+    async (targetStatus?: ConversationStatus) => {
+      if (!session || loadingMore || !hasMore) return;
+      setLoadingMore(true);
+      try {
+        const PAGE_SIZE = 40;
+        if (options.status === "all") {
+          const effectiveStatus: ConversationStatus = targetStatus ?? "resolved";
+          if (!hasMoreByStatusRef.current[effectiveStatus]) {
+            return;
+          }
+          const existingCount = conversationsRef.current.filter(
+            (c) => c.status === effectiveStatus,
+          ).length;
+          const more = await conversationGateway.listConversations({
+            departmentId: options.departmentId,
+            userId: options.agentId,
+            status: effectiveStatus,
+            limit: PAGE_SIZE,
+            offset: existingCount,
+          });
+          if (effectiveStatus === "resolved") {
+            resolvedLimitRef.current = Math.min(
+              500,
+              Math.max(resolvedLimitRef.current, existingCount + more.length),
+            );
+          } else if (effectiveStatus === "closed") {
+            closedLimitRef.current = Math.min(
+              500,
+              Math.max(closedLimitRef.current, existingCount + more.length),
+            );
+          }
+          if (more.length < PAGE_SIZE) {
+            hasMoreByStatusRef.current[effectiveStatus] = false;
+            setHasMore(Object.values(hasMoreByStatusRef.current).some(Boolean));
+          }
+          if (more.length > 0) {
+            setConversations((prev) => {
+              const seen = new Set(prev.map((c) => c.id));
+              const fresh = more.filter((c) => !seen.has(c.id));
+              return fresh.length > 0 ? [...prev, ...fresh] : prev;
+            });
+          }
+        } else {
+          const currentLen = conversationsRef.current.length;
+          const more = await conversationGateway.listConversations({
+            departmentId: options.departmentId,
+            userId: options.agentId,
+            status: options.status ?? "open",
+            limit: PAGE_SIZE,
+            offset: currentLen,
+          });
+          singleStatusLimitRef.current = Math.min(500, currentLen + more.length);
+          setHasMore(more.length >= PAGE_SIZE);
+          if (more.length > 0) {
+            setConversations((prev) => {
+              const seen = new Set(prev.map((c) => c.id));
+              const fresh = more.filter((c) => !seen.has(c.id));
+              return fresh.length > 0 ? [...prev, ...fresh] : prev;
+            });
+          }
+        }
+      } finally {
+        setLoadingMore(false);
       }
-    } finally {
-      setLoadingMore(false);
-    }
-  }, [session, loadingMore, hasMore, options.departmentId, options.agentId, options.status]);
+    },
+    [session, loadingMore, hasMore, options.departmentId, options.agentId, options.status],
+  );
 
   return {
     session,

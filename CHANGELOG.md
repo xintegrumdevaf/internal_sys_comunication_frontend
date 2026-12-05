@@ -6,6 +6,9 @@ All notable changes to this project will be documented in this file.
 
 ### Added & Changed
 
+- **Carga resiliente por estado en bandeja operativa y preservación en refrescos silenciosos (`use-operational-inbox.ts`, `OperationalInbox.tsx`)**:
+  - _Problema_: En modo `status: "all"`, la bandeja solicitaba un único bloque mezclado de 40 conversaciones globales y lo reemplazaba completo en recargas silenciosas, haciendo desaparecer conversaciones propias de los asesores, casos en `En espera` (`pending`) y páginas cargadas con scroll.
+  - _Solución_: Se cargan en paralelo todas las conversaciones `open` (hasta 300) y `pending` / *En espera* (hasta 200) junto con buckets paginados independientes para `resolved` y `closed`, preservando los rangos cargados durante refrescos silenciosos y paginando `loadMore(backendStatus)` por pestaña.
 - **Visualización exclusiva de contratos vigentes y sincronización resiliente de bandeja (`customer.ts`, `ChatHeader.tsx`, `CasePanel.tsx`, `use-operational-inbox.ts`, `realtime-event.ts`, `realtime.gateway.ts`)**:
   - Filtrado de contratos en `ChatHeader.tsx` y `CasePanel.tsx` mediante `filterVisibleContracts` para mostrar y contabilizar únicamente contratos en estado `Activo`, `Cortado` o `Cortesía`.
   - Agregado soporte SSE para `HUMAN_UNASSIGNED` junto con un respaldo automático de sincronización al volver a la pestaña y cada 20s mientras está visible, evitando demoras si el stream SSE se interrumpe detrás de un proxy.

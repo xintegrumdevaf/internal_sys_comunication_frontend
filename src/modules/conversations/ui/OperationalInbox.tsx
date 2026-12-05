@@ -1128,8 +1128,12 @@ export function OperationalInbox({
             className="flex-1 min-h-0 overflow-y-auto divide-y divide-border"
             onScroll={(e) => {
               const el = e.currentTarget;
-              if (hasMore && !loadingMore && el.scrollTop + el.clientHeight >= el.scrollHeight - 120) {
-                void loadMore();
+              if (
+                hasMore &&
+                !loadingMore &&
+                el.scrollTop + el.clientHeight >= el.scrollHeight - 120
+              ) {
+                void loadMore(backendStatus);
               }
             }}
           >
