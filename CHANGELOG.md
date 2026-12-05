@@ -6,9 +6,16 @@ All notable changes to this project will be documented in this file.
 
 ### Added & Changed
 
-- **Carga resiliente por estado en bandeja operativa y preservación en refrescos silenciosos (`use-operational-inbox.ts`, `OperationalInbox.tsx`)**:
+- **Carga resiliente por estado en bandeja operativa y preservación en refrescos silenciosos (`use-operational-inbox.ts`, `OperationalInbox.tsx`, `conversation.gateway.ts`)**:
   - _Problema_: En modo `status: "all"`, la bandeja solicitaba un único bloque mezclado de 40 conversaciones globales y lo reemplazaba completo en recargas silenciosas, haciendo desaparecer conversaciones propias de los asesores, casos en `En espera` (`pending`) y páginas cargadas con scroll.
-  - _Solución_: Se cargan en paralelo todas las conversaciones `open` (hasta 300) y `pending` / *En espera* (hasta 200) junto con buckets paginados independientes para `resolved` y `closed`, preservando los rangos cargados durante refrescos silenciosos y paginando `loadMore(backendStatus)` por pestaña.
+  - _Solución_: Se agregaron parámetros `limit`/`offset` a `listConversations` y se cargan en paralelo todas las conversaciones `open` (hasta 300) y `pending` / _En espera_ (hasta 200) junto con buckets paginados independientes para `resolved` y `closed` (respetando `AbortController`), preservando los rangos cargados durante refrescos silenciosos y paginando `loadMore(backendStatus)` por pestaña al hacer scroll (integrado con `usePreservedListScroll`).
+- **Permisos de Configuración por Departamento y acceso para Soporte Técnico (`settings.api.ts`, `SettingsView.tsx`, `access-control.ts`, `access-control.test.ts`, `session.ts`)**:
+  - Agregados los endpoints `getAccessPolicy` (`GET /api/settings/access-policy`), `listDepartments` (`GET /api/departments`) y `updateAccessPolicy` (`PUT /api/admin/settings/access-policy`) en `settingsApi`.
+  - Incorporado el panel de administración _"Permisos de Configuración por Departamento"_ en `SettingsView.tsx` para asignar visibilidad de pestañas (`network`, `coverage`, `channels`, `ai`) por departamento, conservando siempre acceso total de las 6 pestañas (incluidas `Telegram Ops` y `Sesión y Seguridad`) para administradores y ocultando el resumen superior a roles no-admin.
+  - Extendido `isSupportManager` y `modulesForSession` para permitir el acceso a `/configuracion` a personal de Soporte Técnico (`manager` y `agent`), con pruebas actualizadas en `access-control.test.ts`.
+- **Tarjeta interactiva de contacto compartido y botón contextual "Crear contacto" en Bandeja (`conversation.ts`, `MessageMediaBody.tsx`, `ChatHeader.tsx`)**:
+  - Agregados `"contact"` y `"contacts"` al tipo `MessageType` y renderizado en `MessageMediaBody.tsx` de tarjeta interactiva para contactos compartidos (nombre, teléfono y botón _"Ir a conversación"_ con deep-link `/bandeja?search=...`).
+  - Actualizado el botón de contacto en `ChatHeader.tsx` para mostrar _"Crear contacto"_ cuando el cliente aún no existe en el directorio y _"Editar contacto"_ cuando ya está registrado.
 - **Visualización exclusiva de contratos vigentes y sincronización resiliente de bandeja (`customer.ts`, `ChatHeader.tsx`, `CasePanel.tsx`, `use-operational-inbox.ts`, `realtime-event.ts`, `realtime.gateway.ts`)**:
   - Filtrado de contratos en `ChatHeader.tsx` y `CasePanel.tsx` mediante `filterVisibleContracts` para mostrar y contabilizar únicamente contratos en estado `Activo`, `Cortado` o `Cortesía`.
   - Agregado soporte SSE para `HUMAN_UNASSIGNED` junto con un respaldo automático de sincronización al volver a la pestaña y cada 20s mientras está visible, evitando demoras si el stream SSE se interrumpe detrás de un proxy.
