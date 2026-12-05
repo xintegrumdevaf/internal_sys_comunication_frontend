@@ -10,6 +10,14 @@ import type {
   NetworkRouterConfig,
   NetworkOltConfig,
   TestNetworkConnectionResult,
+  TelegramSettings,
+  TestTelegramResult,
+  SetTelegramWebhookResult,
+  DetectTelegramChatsResult,
+  TestTelegramAlertInput,
+  TestTelegramTopicInput,
+  TestTelegramMessageResult,
+  DriveFileSyncStatusResponse,
 } from "../domain/settings.types";
 
 function unwrap<T>(response: unknown): T {
@@ -280,6 +288,131 @@ export const settingsApi = {
       success: boolean;
       data: { exportedAt: string; routers: NetworkRouterConfig[] };
     }>(res);
+  },
+
+  /**
+   * Consulta la configuración de Telegram (token enmascarado).
+   */
+  getTelegramSettings: async (): Promise<TelegramSettings> => {
+    const res = await apiGet<TelegramSettings | { data: TelegramSettings }>(
+      "/api/admin/settings/telegram",
+    );
+    return unwrap<TelegramSettings>(res);
+  },
+
+  /**
+   * Actualiza la configuración de Telegram.
+   */
+  updateTelegramSettings: async (payload: Partial<TelegramSettings>): Promise<TelegramSettings> => {
+    const res = await apiPut<TelegramSettings | { data: TelegramSettings }>(
+      "/api/admin/settings/telegram",
+      payload,
+    );
+    return unwrap<TelegramSettings>(res);
+  },
+
+  /**
+   * Prueba la conexión del bot y opcionalmente envía un mensaje de prueba al chat/topic.
+   */
+  testTelegram: async (payload: {
+    botToken?: string;
+    chatId?: string;
+    messageThreadId?: number | null;
+    sendSampleMessage?: boolean;
+  }): Promise<TestTelegramResult> => {
+    const res = await apiPost<TestTelegramResult | { data: TestTelegramResult }>(
+      "/api/admin/settings/telegram/test",
+      payload,
+    );
+    return unwrap<TestTelegramResult>(res);
+  },
+
+  /**
+   * Dispara una evaluación manual inmediata de brechas de SLA y fallas OLT.
+   */
+  checkTelegramAlerts: async (): Promise<{ dispatchedCount: number }> => {
+    const res = await apiPost<{ dispatchedCount: number } | { data: { dispatchedCount: number } }>(
+      "/api/admin/settings/telegram/check-alerts",
+      {},
+    );
+    return unwrap<{ dispatchedCount: number }>(res);
+  },
+
+  /**
+   * Dispara un envío manual inmediato del pulso operativo ejecutivo.
+   */
+  sendTelegramDigest: async (payload?: {
+    chatId?: string;
+    botToken?: string;
+  }): Promise<{ ok: boolean; messageId?: number; migratedToChatId?: string }> => {
+    const res = await apiPost<
+      | { ok: boolean; messageId?: number; migratedToChatId?: string }
+      | { data: { ok: boolean; messageId?: number; migratedToChatId?: string } }
+    >("/api/admin/settings/telegram/send-digest", payload ?? {});
+    return unwrap<{ ok: boolean; messageId?: number; migratedToChatId?: string }>(res);
+  },
+
+  /**
+   * Envía una alerta reactiva simulada de prueba (SLA, Infraestructura o Cola).
+   */
+  testTelegramAlert: async (
+    payload: TestTelegramAlertInput,
+  ): Promise<TestTelegramMessageResult> => {
+    const res = await apiPost<TestTelegramMessageResult | { data: TestTelegramMessageResult }>(
+      "/api/admin/settings/telegram/test-alert",
+      payload,
+    );
+    return unwrap<TestTelegramMessageResult>(res);
+  },
+
+  /**
+   * Envía un mensaje de prueba a un hilo/tema específico de un supergrupo.
+   */
+  testTelegramTopic: async (
+    payload: TestTelegramTopicInput,
+  ): Promise<TestTelegramMessageResult> => {
+    const res = await apiPost<TestTelegramMessageResult | { data: TestTelegramMessageResult }>(
+      "/api/admin/settings/telegram/test-topic",
+      payload,
+    );
+    return unwrap<TestTelegramMessageResult>(res);
+  },
+
+  /**
+   * Registra o sincroniza la URL del webhook en api.telegram.org.
+   */
+  setTelegramWebhook: async (payload?: {
+    webhookUrl?: string;
+    dropPendingUpdates?: boolean;
+  }): Promise<SetTelegramWebhookResult> => {
+    const res = await apiPost<SetTelegramWebhookResult | { data: SetTelegramWebhookResult }>(
+      "/api/admin/settings/telegram/set-webhook",
+      payload ?? {},
+    );
+    return unwrap<SetTelegramWebhookResult>(res);
+  },
+
+  /**
+   * Consulta las actualizaciones recientes del bot para detectar automáticamente grupos donde fue agregado.
+   */
+  detectTelegramChats: async (payload?: {
+    botToken?: string;
+  }): Promise<DetectTelegramChatsResult> => {
+    const res = await apiPost<DetectTelegramChatsResult | { data: DetectTelegramChatsResult }>(
+      "/api/admin/settings/telegram/detect-chat",
+      payload ?? {},
+    );
+    return unwrap<DetectTelegramChatsResult>(res);
+  },
+
+  /**
+   * Consulta el estado en vivo de modificación de archivos en Google Drive reportados por n8n.
+   */
+  getTelegramDriveFilesStatus: async (): Promise<DriveFileSyncStatusResponse> => {
+    const res = await apiGet<DriveFileSyncStatusResponse | { data: DriveFileSyncStatusResponse }>(
+      "/api/admin/settings/telegram/drive-files",
+    );
+    return unwrap<DriveFileSyncStatusResponse>(res);
   },
 
   getAccessPolicy: async (): Promise<{

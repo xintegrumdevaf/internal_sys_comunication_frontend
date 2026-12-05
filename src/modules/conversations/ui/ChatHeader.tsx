@@ -93,10 +93,16 @@ export function ChatHeader({
               type="button"
               onClick={onOpenContact}
               className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold text-muted-foreground hover:text-primary bg-muted/70 hover:bg-primary/10 border border-border transition cursor-pointer shrink-0"
-              title="Editar datos del contacto (Nombre, cédula, contratos ISP, etiquetas)"
+              title={
+                selectedCustomer
+                  ? "Editar datos del contacto (Nombre, cédula, contratos ISP, etiquetas)"
+                  : "Registrar contacto en el directorio"
+              }
             >
               <Edit2 className="size-2.5 text-primary" />
-              <span className="hidden @min-[32rem]/chat:inline">Editar contacto</span>
+              <span className="hidden @min-[32rem]/chat:inline">
+                {selectedCustomer ? "Editar contacto" : "Crear contacto"}
+              </span>
             </button>
           </div>
           <div className="flex items-center gap-1.5 text-[10px] sm:text-[11px] text-muted-foreground min-w-0 overflow-hidden">

@@ -3,7 +3,7 @@ export function isMediaPlaceholder(text?: string | null): boolean {
   if (!text) return false;
   const t = text.trim().toLowerCase();
   return (
-    /^\[?(image|imagen|photo|foto|audio|voice note|nota de voz|video|document|documento|archivo|file|sticker)\]?$/i.test(
+    /^\[?(image|imagen|photo|foto|audio|voice note|nota de voz|video|document|documento|archivo|file|sticker|unsupported|unsupported message)\]?$/i.test(
       t,
     ) ||
     t.startsWith("[audio/") ||
@@ -23,12 +23,15 @@ import {
   Navigation,
   Phone,
   Reply,
+  Smartphone,
+  Smile,
   User,
   Video as VideoIcon,
 } from "lucide-react";
 import type { MessageDto } from "@/modules/conversations/domain/conversation";
 import { resolveApiUrl } from "@/shared/http/api-base";
 import { WhatsAppAudioPlayer } from "./WhatsAppAudioPlayer";
+import { LinkifiedText } from "./LinkifiedText";
 
 type Props = {
   message: MessageDto;
@@ -42,13 +45,15 @@ type Props = {
  */
 export function MessageMediaBody({
   message,
-  mediaClassName = "w-full max-w-sm rounded-xl",
-  captionClassName = "mt-2 whitespace-pre-wrap text-[12px] leading-snug",
+  mediaClassName = "w-full max-w-full rounded-xl",
+  captionClassName = "mt-2 whitespace-pre-wrap break-words text-[12px] leading-snug",
 }: Props) {
   const [iframeError, setIframeError] = useState(false);
   const [videoError, setVideoError] = useState(false);
+  const [stickerError, setStickerError] = useState(false);
   const buildMediaUrl = (target?: string | null) => {
     if (!target) return undefined;
+    if (target.startsWith("blob:") || target.startsWith("data:")) return target;
     if (target.startsWith("/api/media") || target.startsWith("api/media")) {
       return resolveApiUrl(target.startsWith("/") ? target : `/${target}`);
     }
@@ -70,14 +75,23 @@ export function MessageMediaBody({
     Boolean(message.filename?.match(/\.(mp4|mov|webm|3gp|3gpp|mkv)$/i)) ||
     Boolean(mediaUrl?.match(/\.(mp4|mov|webm|3gp|3gpp|mkv)(\?.*)?$/i));
 
+  const isFile = message.type === "document" || message.type === "file";
+
   const isPdf =
     !isVideo &&
     (message.mimeType?.includes("pdf") ||
       message.filename?.toLowerCase().endsWith(".pdf") ||
-      (message.type === "document" && !message.mimeType));
+      (isFile && !message.mimeType));
+
+  const isSticker =
+    message.type === "sticker" ||
+    (Boolean(message.mimeType?.includes("webp")) && message.body === "[sticker]") ||
+    (message.body === "[sticker]" && Boolean(mediaUrl || message.mediaId));
 
   const isImage =
-    !isVideo && (message.type === "image" || Boolean(message.mimeType?.startsWith("image/")));
+    !isVideo &&
+    !isSticker &&
+    (message.type === "image" || Boolean(message.mimeType?.startsWith("image/")));
 
   const isAudio =
     !isVideo && (message.type === "audio" || Boolean(message.mimeType?.startsWith("audio/")));
@@ -86,7 +100,7 @@ export function MessageMediaBody({
     !isVideo &&
     !isImage &&
     !isAudio &&
-    (message.type === "document" ||
+    (isFile ||
       isPdf ||
       Boolean(message.filename) ||
       message.mimeType?.includes("document") ||
@@ -97,18 +111,112 @@ export function MessageMediaBody({
   const bodyText = message.body?.trim() || "";
   const rawCaption = caption || (bodyText && bodyText !== message.filename ? bodyText : "");
   const displayCaption = isMediaPlaceholder(rawCaption) ? "" : rawCaption;
+  const isOutgoing = message.author !== "customer";
 
-  // Detección estricta de mensaje de ubicación (solo para mensajes de tipo location o con coordenadas reales)
+  const isUnsupportedMedia =
+    message.type === "unsupported" ||
+    bodyText.toLowerCase() === "[unsupported]" ||
+    bodyText.toLowerCase() === "[unsupported message]";
+
+  if (isUnsupportedMedia) {
+    const cleanNote = displayCaption
+      ? displayCaption.replace(/\bzernio\b/gi, "la plataforma").trim()
+      : "";
+    return (
+      <div
+        role="note"
+        className="flex items-start gap-2.5 px-3 py-2.5 rounded-xl border border-amber-500/35 bg-amber-500/10 text-amber-950 dark:text-amber-100 max-w-sm"
+      >
+        <div className="size-7 rounded-lg bg-amber-500/20 text-amber-600 dark:text-amber-300 grid place-items-center shrink-0 mt-0.5">
+          <Smartphone className="size-4" />
+        </div>
+        <div className="min-w-0 space-y-0.5">
+          <p className="text-xs font-bold leading-snug text-amber-900 dark:text-amber-200">
+            Elemento disponible solo en WhatsApp
+          </p>
+          <p className="text-[11px] leading-relaxed text-amber-800/90 dark:text-amber-200/85">
+            Este mensaje no pudo mostrarse en esta bandeja. Por favor revísalo directamente en{" "}
+            <span className="font-semibold">WhatsApp Web</span> o en el teléfono vinculado.
+          </p>
+          {cleanNote && (
+            <p className="text-[10px] text-amber-700/80 dark:text-amber-300/75 pt-0.5 italic">
+              {cleanNote}
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // Vista de Sticker estilo WhatsApp
+  if (isSticker) {
+    const targetUrl = mediaUrl || (message.mediaId ? buildMediaUrl(message.mediaId) : undefined);
+
+    return (
+      <div className="space-y-1 my-0.5 max-w-full min-w-0 select-none">
+        {targetUrl && !stickerError ? (
+          <div
+            onClick={() => window.open(targetUrl, "_blank")}
+            className="relative group inline-block cursor-pointer transition-transform hover:scale-105 active:scale-95"
+            title="Ver sticker"
+          >
+            <img
+              src={targetUrl}
+              alt="Sticker"
+              onError={() => setStickerError(true)}
+              className="size-32 sm:size-36 max-w-[150px] max-h-[150px] object-contain drop-shadow-md select-none"
+              loading="lazy"
+            />
+          </div>
+        ) : (
+          <div className="flex items-center gap-2 px-3 py-2 rounded-xl border border-pink-500/20 bg-pink-500/10 text-pink-700 dark:text-pink-300 text-xs font-semibold">
+            <Smile className="size-4 shrink-0 text-pink-500" />
+            <span>Sticker recibido</span>
+            {targetUrl && (
+              <a
+                href={targetUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                className="underline ml-1 font-normal opacity-80 hover:opacity-100"
+              >
+                Abrir
+              </a>
+            )}
+          </div>
+        )}
+        {displayCaption && (
+          <LinkifiedText
+            text={displayCaption}
+            isOutgoing={isOutgoing}
+            className={captionClassName}
+          />
+        )}
+      </div>
+    );
+  }
+
+  // Detección estricta de mensaje de ubicación (solo para mensajes de tipo location,
+  // placeholders exactos de ubicación o mensajes con coordenadas GPS reales)
   const rawContent = `${message.body || ""} ${message.mediaId || ""} ${message.filename || ""} ${message.caption || ""}`;
-  const coordMatch = rawContent.match(/([-+]?\d{1,2}\.\d+)\s*,\s*([-+]?\d{1,3}\.\d+)/);
-  const hasCoordinates = Boolean(coordMatch);
-  const isCustomerPin =
-    message.author === "customer" &&
-    (hasCoordinates || /location|ubicaci[oó]n|📍/i.test(message.body || ""));
+  const coordMatch = rawContent.match(/([-+]?\d{1,2}\.\d{3,})\s*,\s*([-+]?\d{1,3}\.\d{3,})/);
+  const parsedLat = coordMatch?.[1] ? Number.parseFloat(coordMatch[1]) : null;
+  const parsedLng = coordMatch?.[2] ? Number.parseFloat(coordMatch[2]) : null;
+  const hasCoordinates =
+    parsedLat !== null &&
+    parsedLng !== null &&
+    !Number.isNaN(parsedLat) &&
+    !Number.isNaN(parsedLng) &&
+    Math.abs(parsedLat) <= 90 &&
+    Math.abs(parsedLng) <= 180;
+  const trimmedBody = (message.body || "").trim();
+  const isExactLocationPlaceholder =
+    /^(?:📍\s*)?(?:location|ubicaci[oó]n)$/i.test(trimmedBody) ||
+    /^\[location\]$/i.test(trimmedBody);
   const isLocation =
     message.type === "location" ||
-    isCustomerPin ||
-    (hasCoordinates && Boolean(message.mediaId?.includes("maps")));
+    hasCoordinates ||
+    (message.author === "customer" && isExactLocationPlaceholder);
 
   if (isLocation) {
     let lat: number | null = null;
@@ -125,8 +233,13 @@ export function MessageMediaBody({
       }
     }
 
+    const mapsUrlMatch = rawContent.match(
+      /(https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps|(?:www\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+|waze\.com\/(?:ul|live-map))[^\s]+)/i,
+    );
+
     const mapsUrl =
       (message.mediaId?.startsWith("http") ? message.mediaId : null) ||
+      (mapsUrlMatch ? mapsUrlMatch[1] : null) ||
       (lat !== null && lng !== null
         ? `https://www.google.com/maps?q=${lat},${lng}`
         : "https://www.google.com/maps");
@@ -159,7 +272,7 @@ export function MessageMediaBody({
         : null;
 
     return (
-      <div className="space-y-1.5 my-1 max-w-xs select-none">
+      <div className="space-y-1.5 my-1 max-w-full min-w-0 select-none">
         <div
           onClick={() => window.open(mapsUrl, "_blank")}
           className="rounded-2xl overflow-hidden border border-border/80 bg-background/80 hover:bg-background/95 transition shadow-sm cursor-pointer group"
@@ -170,7 +283,7 @@ export function MessageMediaBody({
               <iframe
                 src={embedUrl}
                 title="Vista previa del mapa"
-                className="w-full h-full pointer-events-none scale-100 origin-top"
+                className="w-full max-w-full h-full pointer-events-none scale-100 origin-top"
                 loading="lazy"
               />
             ) : (
@@ -223,24 +336,26 @@ export function MessageMediaBody({
 
   // Tarjeta de Documento / PDF estilo WhatsApp
   if (isDocument) {
+    const namedFile = message.filename?.trim() || "";
     const filename =
-      message.filename?.trim() || caption || (isPdf ? "Comprobante.pdf" : "Documento");
-    const targetUrl = mediaUrl || (message.mediaId ? `/api/media/${message.mediaId}` : "#");
+      (namedFile && /\.[a-z0-9]{2,5}$/i.test(namedFile) ? namedFile : "") ||
+      (isPdf ? "documento.pdf" : "Documento");
+    const targetUrl = mediaUrl || (message.mediaId ? buildMediaUrl(message.mediaId) : undefined);
 
     return (
-      <div className="space-y-1.5 my-1 max-w-xs">
+      <div className="space-y-1.5 my-1 max-w-full min-w-0">
         <div
-          onClick={() => targetUrl !== "#" && window.open(targetUrl, "_blank")}
+          onClick={() => targetUrl && window.open(targetUrl, "_blank")}
           className="rounded-xl overflow-hidden border border-border/80 bg-background/60 hover:bg-background/90 transition shadow-sm cursor-pointer group select-none"
         >
           {/* Vista previa superior (estilo WhatsApp) */}
-          {isPdf && targetUrl !== "#" && !iframeError ? (
+          {isPdf && targetUrl && !iframeError ? (
             <div className="relative w-full h-44 bg-muted/40 overflow-hidden border-b border-border/60 flex items-center justify-center">
               <iframe
                 src={`${targetUrl}#toolbar=0&navpanes=0&scrollbar=0`}
                 title={filename}
                 onError={() => setIframeError(true)}
-                className="w-full h-full pointer-events-none scale-100 origin-top"
+                className="w-full max-w-full h-full pointer-events-none scale-100 origin-top"
               />
               <div className="absolute inset-0 bg-transparent" />
               <div className="absolute top-2 right-2 px-2 py-0.5 rounded bg-black/60 backdrop-blur-md text-[9px] font-bold text-white uppercase tracking-wider flex items-center gap-1">
@@ -271,14 +386,32 @@ export function MessageMediaBody({
                 </p>
               </div>
             </div>
-            <div className="size-8 rounded-full bg-foreground/5 group-hover:bg-primary group-hover:text-primary-foreground flex items-center justify-center shrink-0 transition-colors">
-              <Download className="size-4" />
-            </div>
+            {targetUrl ? (
+              <a
+                href={targetUrl}
+                download={filename}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Descargar"
+                onClick={(event) => event.stopPropagation()}
+                className="size-8 rounded-full bg-foreground/5 group-hover:bg-primary group-hover:text-primary-foreground flex items-center justify-center shrink-0 transition-colors"
+              >
+                <Download className="size-4" />
+              </a>
+            ) : (
+              <div className="size-8 rounded-full bg-foreground/5 flex items-center justify-center shrink-0">
+                <Download className="size-4" />
+              </div>
+            )}
           </div>
         </div>
 
         {displayCaption && displayCaption !== filename && (
-          <p className={captionClassName}>{displayCaption}</p>
+          <LinkifiedText
+            text={displayCaption}
+            isOutgoing={isOutgoing}
+            className={captionClassName}
+          />
         )}
       </div>
     );
@@ -290,7 +423,7 @@ export function MessageMediaBody({
     const videoFilename = message.filename?.trim() || "video.mp4";
 
     return (
-      <div className="space-y-1.5 my-1 max-w-xs sm:max-w-sm">
+      <div className="space-y-1.5 my-1 max-w-full min-w-0">
         {targetUrl && !videoError ? (
           <div className="rounded-2xl overflow-hidden border border-border/80 bg-black shadow-md flex flex-col group select-none">
             <video
@@ -347,7 +480,13 @@ export function MessageMediaBody({
             )}
           </div>
         )}
-        {displayCaption && <p className={captionClassName}>{displayCaption}</p>}
+        {displayCaption && (
+          <LinkifiedText
+            text={displayCaption}
+            isOutgoing={isOutgoing}
+            className={captionClassName}
+          />
+        )}
       </div>
     );
   }
@@ -357,7 +496,7 @@ export function MessageMediaBody({
     const targetUrl = mediaUrl || (message.mediaId ? `/api/media/${message.mediaId}` : undefined);
 
     return (
-      <div className="space-y-1.5 my-1 max-w-xs">
+      <div className="space-y-1.5 my-1 max-w-full min-w-0">
         {targetUrl ? (
           <div
             onClick={() => window.open(targetUrl, "_blank")}
@@ -377,7 +516,13 @@ export function MessageMediaBody({
             <span>Imagen no disponible</span>
           </div>
         )}
-        {displayCaption && <p className={captionClassName}>{displayCaption}</p>}
+        {displayCaption && (
+          <LinkifiedText
+            text={displayCaption}
+            isOutgoing={isOutgoing}
+            className={captionClassName}
+          />
+        )}
       </div>
     );
   }
@@ -387,9 +532,15 @@ export function MessageMediaBody({
     const hasValidCaption = Boolean(displayCaption);
 
     return (
-      <div className="space-y-1.5 my-1">
+      <div className="space-y-1.5 my-1 min-w-0 max-w-full">
         <WhatsAppAudioPlayer mediaUrl={mediaUrl} messageId={message.id} author={message.author} />
-        {hasValidCaption ? <p className={captionClassName}>{displayCaption}</p> : null}
+        {hasValidCaption ? (
+          <LinkifiedText
+            text={displayCaption}
+            isOutgoing={isOutgoing}
+            className={captionClassName}
+          />
+        ) : null}
       </div>
     );
   }
@@ -459,8 +610,14 @@ export function MessageMediaBody({
       .replace(/\s{2,}/g, " ")
       .trim();
     return (
-      <div className="space-y-2.5 max-w-sm">
-        {cleanedText && <p className="whitespace-pre-wrap leading-relaxed">{cleanedText}</p>}
+      <div className="space-y-2.5 max-w-full min-w-0">
+        {cleanedText && (
+          <LinkifiedText
+            text={cleanedText}
+            isOutgoing={isOutgoing}
+            className="whitespace-pre-wrap break-words leading-relaxed"
+          />
+        )}
         {interactiveData.type === "buttons" && interactiveData.buttons?.length > 0 && (
           <div className="flex flex-col gap-1.5 pt-1.5 w-full">
             {interactiveData.buttons.map((btn) => (
@@ -499,9 +656,7 @@ export function MessageMediaBody({
   }
 
   const isContactCard =
-    message.type === "contact" ||
-    message.type === "contacts" ||
-    bodyText.startsWith("👤 ");
+    message.type === "contact" || message.type === "contacts" || bodyText.startsWith("👤 ");
 
   if (isContactCard && bodyText) {
     const lines = bodyText
@@ -536,9 +691,7 @@ export function MessageMediaBody({
                 <span>{contactPhone}</span>
               </p>
             ) : (
-              <p className="truncate text-[11px] text-muted-foreground">
-                Contacto compartido
-              </p>
+              <p className="truncate text-[11px] text-muted-foreground">Contacto compartido</p>
             )}
           </div>
         </div>
@@ -554,12 +707,12 @@ export function MessageMediaBody({
   if (bodyText) {
     if (isMediaPlaceholder(bodyText)) return null;
     const formattedBody = bodyText.replace(/\\n/g, "\n");
-    return <p className="whitespace-pre-wrap">{formattedBody}</p>;
+    return <LinkifiedText text={formattedBody} isOutgoing={isOutgoing} />;
   }
 
   if (displayCaption) {
     const formattedCaption = displayCaption.replace(/\\n/g, "\n");
-    return <p className="whitespace-pre-wrap">{formattedCaption}</p>;
+    return <LinkifiedText text={formattedCaption} isOutgoing={isOutgoing} />;
   }
 
   return (

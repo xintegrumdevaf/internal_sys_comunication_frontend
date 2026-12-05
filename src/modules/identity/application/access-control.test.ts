@@ -117,8 +117,26 @@ describe("canAccessPath", () => {
 
 describe("modulesForSession", () => {
   it("agent ve inicio, bandeja y chat interno", () => {
-    const items = modulesForSession(makeSession({ role: "agent" })).map((m) => m.to);
+    const items = modulesForSession(
+      makeSession({
+        role: "agent",
+        departmentSlug: "sales",
+        departmentName: "Ventas",
+      }),
+    ).map((m) => m.to);
     expect(items).toEqual(["/", "/bandeja", "/contactos", "/chat-interno", "/etiquetas"]);
+  });
+
+  it("agent de soporte técnico también ve configuración", () => {
+    const items = modulesForSession(makeSession({ role: "agent" })).map((m) => m.to);
+    expect(items).toEqual([
+      "/",
+      "/bandeja",
+      "/contactos",
+      "/chat-interno",
+      "/etiquetas",
+      "/configuracion",
+    ]);
   });
 
   it("manager suma escalaciones/triaje, calidad y campañas masivas, sin módulo redundante de asignaciones", () => {
