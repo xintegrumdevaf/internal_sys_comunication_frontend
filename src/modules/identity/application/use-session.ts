@@ -161,7 +161,14 @@ export function useMyAvailability() {
 
   const toggleDepartmentQueue = async (deptId: string) => {
     if (!session) return;
-    const currentActive = new Set(session.activeDepartmentIds ?? []);
+    const allowed = new Set<string>([
+      ...(session.primaryDepartmentId ? [session.primaryDepartmentId] : []),
+      ...(session.departmentIds ?? []),
+    ]);
+    if (!allowed.has(deptId)) return;
+    const currentActive = new Set(
+      (session.activeDepartmentIds ?? []).filter((id) => allowed.has(id)),
+    );
     if (currentActive.has(deptId)) {
       currentActive.delete(deptId);
     } else {

@@ -29,3 +29,7 @@ Visible para `role IN (manager, admin)`. Muestra, por departamento (o el pool de
 ## 4. Alcance explícito
 
 Este documento **no** incluye el diseño del algoritmo de auto-asignación (round-robin/menor carga) — eso vive en `06_BACKEND_GAPS.md` §2, como trabajo pendiente de backend. Aquí solo se cubre la gestión **manual** que el backend ya soporta hoy.
+
+> [!NOTE]
+> **Sanitización de colas activas por departamento (`toSessionUser` / `toggleDepartmentQueue`, v0.2.33)**:
+> `activeDepartmentIds` siempre se intersecta con los departamentos vigentes del agente (`primaryDepartmentId` + `departmentIds`). Si un administrador revoca un departamento del perfil de un agente, la UI descarta de inmediato cualquier cola huérfana para evitar mostrar o enviar departamentos revocados en las preferencias de turno.

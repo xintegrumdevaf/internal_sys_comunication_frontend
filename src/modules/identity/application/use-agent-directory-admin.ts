@@ -23,6 +23,7 @@ export function useAgentDirectoryAdmin() {
       await action();
       toast.success(successMessage);
       await queryClient.invalidateQueries({ queryKey: ["agents"] });
+      await queryClient.invalidateQueries({ queryKey: ["session", "me"] });
       return true;
     } catch (e) {
       toast.error(e instanceof Error ? e.message : `No se pudo ${label}`);

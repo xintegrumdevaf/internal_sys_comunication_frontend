@@ -61,12 +61,23 @@ export function toSessionUser(agent: AgentDto, departments: DepartmentDto[]): Se
         ? [agent.primaryDepartmentId]
         : [];
 
-  const rawActive =
-    Array.isArray(agent.activeDepartmentIds) && agent.activeDepartmentIds.length > 0
-      ? agent.activeDepartmentIds
-      : agent.primaryDepartmentId
-        ? [agent.primaryDepartmentId]
-        : departmentIds;
+  const allowedSet = new Set<string>([
+    ...(agent.primaryDepartmentId ? [agent.primaryDepartmentId] : []),
+    ...departmentIds,
+  ]);
+  const sanitizedActive = Array.isArray(agent.activeDepartmentIds)
+    ? Array.from(new Set(agent.activeDepartmentIds.filter((id) => allowedSet.has(id))))
+    : undefined;
+
+  const fallbackActive = agent.primaryDepartmentId ? [agent.primaryDepartmentId] : departmentIds;
+  let rawActive = fallbackActive;
+  if (sanitizedActive !== undefined) {
+    if (sanitizedActive.length > 0) {
+      rawActive = sanitizedActive;
+    } else if (agent.activeDepartmentIds && agent.activeDepartmentIds.length === 0) {
+      rawActive = [];
+    }
+  }
 
   return {
     id: agent.id,

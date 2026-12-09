@@ -6,6 +6,10 @@ All notable changes to this project will be documented in this file.
 
 ### Added & Changed
 
+- **Sanitización de colas activas contra departamentos vigentes y actualización a `v0.2.33` (`session.ts`, `use-session.ts`, `use-agent-directory-admin.ts`, `session.test.ts`, `package.json`, `AppShell.tsx`, `docs/spec/04_ASSIGNMENT_MANAGEMENT.md`)**:
+  - *Problema*: Si un agente tenía colas previas en `activeDepartmentIds` de un departamento que luego le fue revocado, la sesión en UI podía conservar ese ID residual hasta una actualización manual.
+  - *Solución*: `toSessionUser` y `toggleDepartmentQueue` ahora filtran estrictamente `activeDepartmentIds` contra los departamentos vigentes del usuario (`primaryDepartmentId` + `departmentIds`), `useAgentDirectoryAdmin` invalida también `["session", "me"]` al editar agentes, se añadió prueba de regresión en `session.test.ts` y se elevó la versión del frontend a `v0.2.33` (código y badge visual en `AppShell.tsx`).
+
 - **Carga resiliente por estado en bandeja operativa y preservación en refrescos silenciosos (`use-operational-inbox.ts`, `OperationalInbox.tsx`, `conversation.gateway.ts`)**:
   - _Problema_: En modo `status: "all"`, la bandeja solicitaba un único bloque mezclado de 40 conversaciones globales y lo reemplazaba completo en recargas silenciosas, haciendo desaparecer conversaciones propias de los asesores, casos en `En espera` (`pending`) y páginas cargadas con scroll.
   - _Solución_: Se agregaron parámetros `limit`/`offset` a `listConversations` y se cargan en paralelo todas las conversaciones `open` (hasta 300) y `pending` / _En espera_ (hasta 200) junto con buckets paginados independientes para `resolved` y `closed` (respetando `AbortController`), preservando los rangos cargados durante refrescos silenciosos y paginando `loadMore(backendStatus)` por pestaña al hacer scroll (integrado con `usePreservedListScroll`).
@@ -897,6 +901,10 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added & Changed
+
+- **Sanitización de colas activas contra departamentos vigentes y actualización a `v0.2.33` (`session.ts`, `use-session.ts`, `use-agent-directory-admin.ts`, `session.test.ts`, `package.json`, `AppShell.tsx`, `docs/spec/04_ASSIGNMENT_MANAGEMENT.md`)**:
+  - *Problema*: Si un agente tenía colas previas en `activeDepartmentIds` de un departamento que luego le fue revocado, la sesión en UI podía conservar ese ID residual hasta una actualización manual.
+  - *Solución*: `toSessionUser` y `toggleDepartmentQueue` ahora filtran estrictamente `activeDepartmentIds` contra los departamentos vigentes del usuario (`primaryDepartmentId` + `departmentIds`), `useAgentDirectoryAdmin` invalida también `["session", "me"]` al editar agentes, se añadió prueba de regresión en `session.test.ts` y se elevó la versión del frontend a `v0.2.33` (código y badge visual en `AppShell.tsx`).
 
 - **Analíticas Gerenciales, Comparativa por Área y Vista Previa Dinámica de Excel (`AnalyticsDashboard.tsx`, `DepartmentsComparisonCard.tsx`, `AttendedCasesTable.tsx`, `AttendedCustomersTable.tsx`, `AnalyticsExportModal.tsx`, `AnalyticsExcelPreviewPanel.tsx`)**:
   - Rediseñado el tablero `/analiticas` en tres pestañas (_Resumen Gerencial_, _Detalle de Casos Atendidos_ y _Clientes Atendidos_) con filtro por departamento, comparativa entre áreas, métricas multi-agente (`Intervenidos`, `Resueltos`, `Transferidos`, `Clientes Únicos`, `Último Caso`), cajón de casos recientes por asesor (`AgentRecentCasesDrawer.tsx`) y etiquetas en español comprensibles para gerencia (`analytics-translations.ts`).

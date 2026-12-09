@@ -101,6 +101,18 @@ describe("toSessionUser", () => {
     );
     expect(multiUser.departmentIds).toEqual(["dept_support", "dept_sales"]);
   });
+
+  it("filtra activeDepartmentIds para excluir departamentos revocados", () => {
+    const user = toSessionUser(
+      makeAgent({
+        primaryDepartmentId: "dept_sales",
+        departmentIds: ["dept_sales"],
+        activeDepartmentIds: ["dept_sales", "dept_billing"],
+      }),
+      departments,
+    );
+    expect(user.activeDepartmentIds).toEqual(["dept_sales"]);
+  });
 });
 
 describe("isSupervisor / isAdminRole", () => {
