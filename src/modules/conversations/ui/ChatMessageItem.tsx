@@ -112,9 +112,7 @@ export function ChatMessageItem({
   const isAutomatedCampaign =
     !fromCustomer &&
     !hasHumanAgent &&
-    (isTemplate ||
-      Boolean(m.body?.startsWith("[Campaña]")) ||
-      (m.author === "agent" && !m.agentId));
+    (isTemplate || Boolean(m.body?.startsWith("[Campaña]")));
 
   const messageAgentName =
     m.agentName ||

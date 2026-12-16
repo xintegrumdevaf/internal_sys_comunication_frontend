@@ -223,6 +223,32 @@ export function describeHumanHandling(params: {
     };
   }
 
+  if (upper.includes("CASE_CLAIMED") || upper.includes("HUMAN_CLAIMED")) {
+    return {
+      category: "human",
+      badgeLabel: agent ? `Humano: ${agent}` : "Caso reclamado",
+      reasonLabel: "Caso tomado por asesor",
+      detail: agent
+        ? `El asesor ${agent} reclamó el caso y lo está atendiendo directamente.`
+        : "Un asesor reclamó el caso para atenderlo directamente.",
+      tone: "info",
+      isWaitingQueue: false,
+    };
+  }
+
+  if (upper.includes("CASE_DEPARTMENT_CHANGED")) {
+    return {
+      category: "human",
+      badgeLabel: agent ? `Humano: ${agent}` : "Área actualizada",
+      reasonLabel: "Cambio de área al tomar el caso",
+      detail: agent
+        ? `El caso fue reasignado al área de ${agent} al ser reclamado.`
+        : "El caso fue reasignado al área correspondiente.",
+      tone: "info",
+      isWaitingQueue: false,
+    };
+  }
+
   if (isWaitingQueue) {
     return {
       category: "queue",
