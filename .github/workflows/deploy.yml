@@ -45,18 +45,32 @@ jobs:
     steps:
       - name: Trigger Coolify Webhook (Test)
         if: github.ref == 'refs/heads/test'
+        env:
+          WEBHOOK_URL: ${{ secrets.COOLIFY_WEBHOOK_TEST }}
+          API_TOKEN: ${{ secrets.COOLIFY_API_TOKEN }}
         run: |
-          AUTH_HEADER=()
-          if [ -n "${{ secrets.COOLIFY_API_TOKEN }}" ]; then
-            AUTH_HEADER=(-H "Authorization: Bearer ${{ secrets.COOLIFY_API_TOKEN }}")
+          if [ -z "$WEBHOOK_URL" ]; then
+            echo "Error: COOLIFY_WEBHOOK_TEST secret is not configured." >&2
+            exit 1
           fi
-          curl -sS --max-time 60 -X GET "${{ secrets.COOLIFY_WEBHOOK_TEST }}" "${AUTH_HEADER[@]}"
+          AUTH_HEADER=()
+          if [ -n "$API_TOKEN" ]; then
+            AUTH_HEADER=(-H "Authorization: Bearer $API_TOKEN")
+          fi
+          curl -sS --fail-with-body --max-time 60 -X POST "$WEBHOOK_URL" "${AUTH_HEADER[@]}"
 
       - name: Trigger Coolify Webhook (Main)
         if: github.ref == 'refs/heads/main'
+        env:
+          WEBHOOK_URL: ${{ secrets.COOLIFY_WEBHOOK_MAIN }}
+          API_TOKEN: ${{ secrets.COOLIFY_API_TOKEN }}
         run: |
-          AUTH_HEADER=()
-          if [ -n "${{ secrets.COOLIFY_API_TOKEN }}" ]; then
-            AUTH_HEADER=(-H "Authorization: Bearer ${{ secrets.COOLIFY_API_TOKEN }}")
+          if [ -z "$WEBHOOK_URL" ]; then
+            echo "Error: COOLIFY_WEBHOOK_MAIN secret is not configured." >&2
+            exit 1
           fi
-          curl -sS --max-time 60 -X GET "${{ secrets.COOLIFY_WEBHOOK_MAIN }}" "${AUTH_HEADER[@]}"
+          AUTH_HEADER=()
+          if [ -n "$API_TOKEN" ]; then
+            AUTH_HEADER=(-H "Authorization: Bearer $API_TOKEN")
+          fi
+          curl -sS --fail-with-body --max-time 60 -X POST "$WEBHOOK_URL" "${AUTH_HEADER[@]}"

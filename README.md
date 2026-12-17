@@ -47,7 +47,7 @@ flowchart TD
    git push origin test
    ```
 3. The GitHub Actions runner executes `pnpm lint`, `pnpm typecheck`, and `pnpm test`.
-4. If green, the action sends an authenticated `GET` request with `Authorization: Bearer $COOLIFY_API_TOKEN` to the staging webhook.
+4. If green, the action sends an authenticated `POST` request with `Authorization: Bearer $COOLIFY_API_TOKEN` to the staging webhook.
 5. Coolify rebuilds the Docker container and runs `pnpm preview --port 8080 --host 0.0.0.0`.
 
 #### Deploying to Production (Prod)

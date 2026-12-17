@@ -6,6 +6,9 @@ All notable changes to this project will be documented in this file.
 
 ### Added & Changed
 
+- **Corrección del webhook automático de Coolify v4.7 en CI/CD (`.github/workflows/deploy.yml`, `README.md`)**:
+  - _Problema_: Coolify v4.7 cambió el endpoint de deploy webhook de `GET` a `POST` (`{"message":"This endpoint has changed to a POST request."}`) y `curl -sS` sin `--fail-with-body` devolvía código `0`, marcando el workflow en verde sin disparar el despliegue automático.
+  - _Solución_: Se actualizó el trigger de `test` y `main` a `-X POST` con `--fail-with-body`, validación explícita de secrets y paso de variables mediante `env:`.
 - **Sanitización de colas activas contra departamentos vigentes y actualización a `v0.2.33` (`session.ts`, `use-session.ts`, `use-agent-directory-admin.ts`, `session.test.ts`, `package.json`, `AppShell.tsx`, `docs/spec/04_ASSIGNMENT_MANAGEMENT.md`)**:
   - *Problema*: Si un agente tenía colas previas en `activeDepartmentIds` de un departamento que luego le fue revocado, la sesión en UI podía conservar ese ID residual hasta una actualización manual.
   - *Solución*: `toSessionUser` y `toggleDepartmentQueue` ahora filtran estrictamente `activeDepartmentIds` contra los departamentos vigentes del usuario (`primaryDepartmentId` + `departmentIds`), `useAgentDirectoryAdmin` invalida también `["session", "me"]` al editar agentes, se añadió prueba de regresión en `session.test.ts` y se elevó la versión del frontend a `v0.2.33` (código y badge visual en `AppShell.tsx`).
