@@ -110,9 +110,7 @@ export function ChatMessageItem({
   const isTemplate =
     Boolean(m.caption?.startsWith("template:")) || Boolean(m.body?.startsWith("📋 [Plantilla:"));
   const isAutomatedCampaign =
-    !fromCustomer &&
-    !hasHumanAgent &&
-    (isTemplate || Boolean(m.body?.startsWith("[Campaña]")));
+    !fromCustomer && !hasHumanAgent && (isTemplate || Boolean(m.body?.startsWith("[Campaña]")));
 
   const messageAgentName =
     m.agentName ||
