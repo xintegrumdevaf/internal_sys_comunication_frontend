@@ -42,7 +42,8 @@ type InboxOptions = {
 export function useOperationalInbox(options: InboxOptions = {}) {
   const session = useSession();
   const [conversations, setConversations] = useState<ConversationDto[]>([]);
-  const [statusCounts, setStatusCounts] = useState<conversationGateway.ConversationStatusCounts | null>(null);
+  const [statusCounts, setStatusCounts] =
+    useState<conversationGateway.ConversationStatusCounts | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<MessageDto[]>([]);
   const [hasMoreMessages, setHasMoreMessages] = useState(false);
@@ -239,17 +240,17 @@ export function useOperationalInbox(options: InboxOptions = {}) {
               });
               if (seq !== reloadSeqRef.current || controller.signal.aborted) return;
 
-          void conversationGateway
-            .getConversationCounts(
-              { departmentId: options.departmentId, userId: options.agentId },
-              { signal: controller.signal, background: opts?.silent },
-            )
-            .then((counts) => {
-              if (seq === reloadSeqRef.current && !controller.signal.aborted) {
-                setStatusCounts(counts);
-              }
-            })
-            .catch(() => {});
+              void conversationGateway
+                .getConversationCounts(
+                  { departmentId: options.departmentId, userId: options.agentId },
+                  { signal: controller.signal, background: opts?.silent },
+                )
+                .then((counts) => {
+                  if (seq === reloadSeqRef.current && !controller.signal.aborted) {
+                    setStatusCounts(counts);
+                  }
+                })
+                .catch(() => {});
               if (single) {
                 data = [single, ...data];
               }
@@ -1142,10 +1143,7 @@ export function useOperationalInbox(options: InboxOptions = {}) {
               existingCount + more.length,
             );
           } else if (effectiveStatus === "closed") {
-            closedLimitRef.current = Math.max(
-              closedLimitRef.current,
-              existingCount + more.length,
-            );
+            closedLimitRef.current = Math.max(closedLimitRef.current, existingCount + more.length);
           }
           if (more.length < PAGE_SIZE) {
             hasMoreByStatusRef.current[effectiveStatus] = false;
