@@ -6,9 +6,6 @@ All notable changes to this project will be documented in this file.
 
 ### Added & Changed
 
-- **Preservación de scroll y paginación más allá de 500 casos en Bandeja (`use-operational-inbox.ts`, `use-operational-inbox.test.tsx`, `docs/spec/02_MODULES.md`)**:
-  - _Problema_: En las pestañas `Resueltas` y `Cerradas`, `loadMore` limitaba `resolvedLimitRef`, `closedLimitRef` y `singleStatusLimitRef` a `500`. Al ejecutarse una recarga silenciosa (polling de 20s, foco o SSE), `reload({ silent: true })` reemplazaba la lista con los primeros 500 registros (o 501 si el chat activo estaba más abajo y se reinsertaba al inicio), haciendo saltar el scroll y perder las conversaciones ya paginadas.
-  - _Solución_: Se eliminó el tope de `500` en `loadMore`, se preservó la cola paginada (`preserveBucketTail`) y `hasMore` durante recargas silenciosas incluso si el backend recorta `limit` o una página llega concurrentemente, y se evitó crear nuevas referencias de `conversations` al seleccionar chats ya leídos (`unreadCount === 0`), respaldado con 3 pruebas de regresión en `use-operational-inbox.test.tsx`.
 - **Corrección del webhook automático de Coolify v4.7 en CI/CD (`.github/workflows/deploy.yml`, `README.md`)**:
   - _Problema_: Coolify v4.7 cambió el endpoint de deploy webhook de `GET` a `POST` (`{"message":"This endpoint has changed to a POST request."}`) y `curl -sS` sin `--fail-with-body` devolvía código `0`, marcando el workflow en verde sin disparar el despliegue automático.
   - _Solución_: Se actualizó el trigger de `test` y `main` a `-X POST` con `--fail-with-body`, validación explícita de secrets y paso de variables mediante `env:`.
