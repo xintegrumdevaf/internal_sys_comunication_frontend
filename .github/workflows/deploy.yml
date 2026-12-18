@@ -40,9 +40,7 @@ jobs:
   deploy:
     name: Deploy to Coolify
     needs: test-and-lint
-    # De momento solo main tiene instancia activa en Coolify; agregar
-    # `|| github.ref == 'refs/heads/test'` cuando se vuelva a habilitar staging.
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/test'
     runs-on: ubuntu-latest
     steps:
       - name: Trigger Coolify Webhook (Test)
@@ -52,8 +50,8 @@ jobs:
           API_TOKEN: ${{ secrets.COOLIFY_API_TOKEN }}
         run: |
           if [ -z "$WEBHOOK_URL" ]; then
-            echo "COOLIFY_WEBHOOK_TEST is not configured; skipping Coolify deploy for test branch."
-            exit 0
+            echo "Error: COOLIFY_WEBHOOK_TEST secret is not configured." >&2
+            exit 1
           fi
           AUTH_HEADER=()
           if [ -n "$API_TOKEN" ]; then
