@@ -169,11 +169,47 @@ export function useOperationalInbox(options: InboxOptions = {}) {
               }
             }
           }
+
+          let preservedResolvedTail = false;
+          let preservedClosedTail = false;
+          if (opts?.silent) {
+            const preserveBucketTail = (
+              status: "resolved" | "closed",
+              fetchedCount: number,
+              targetLimit: number,
+            ): boolean => {
+              if (fetchedCount === 0 || fetchedCount >= targetLimit) return false;
+              let added = false;
+              for (const prevItem of conversationsRef.current) {
+                if (prevItem.status === status && !seenIds.has(prevItem.id)) {
+                  seenIds.add(prevItem.id);
+                  data.push(prevItem);
+                  added = true;
+                }
+              }
+              return added;
+            };
+            preservedResolvedTail = preserveBucketTail(
+              "resolved",
+              resolvedList.length,
+              resolvedLimitRef.current,
+            );
+            preservedClosedTail = preserveBucketTail(
+              "closed",
+              closedList.length,
+              closedLimitRef.current,
+            );
+          }
+
           hasMoreByStatusRef.current = {
             open: openList.length >= 300,
             pending: pendingList.length >= 200,
-            resolved: resolvedList.length >= resolvedLimit,
-            closed: closedList.length >= closedLimit,
+            resolved: preservedResolvedTail
+              ? hasMoreByStatusRef.current.resolved
+              : resolvedList.length >= resolvedLimit,
+            closed: preservedClosedTail
+              ? hasMoreByStatusRef.current.closed
+              : closedList.length >= closedLimit,
           };
           setHasMore(Object.values(hasMoreByStatusRef.current).some(Boolean));
         } else {
@@ -191,7 +227,21 @@ export function useOperationalInbox(options: InboxOptions = {}) {
 
           if (seq !== reloadSeqRef.current || controller.signal.aborted) return;
 
-          setHasMore(data.length >= singleLimit);
+          let preservedSingleTail = false;
+          if (opts?.silent && data.length > 0 && data.length < singleStatusLimitRef.current) {
+            const seenIds = new Set(data.map((c) => c.id));
+            for (const prevItem of conversationsRef.current) {
+              if (!seenIds.has(prevItem.id)) {
+                seenIds.add(prevItem.id);
+                data.push(prevItem);
+                preservedSingleTail = true;
+              }
+            }
+          }
+
+          if (!preservedSingleTail) {
+            setHasMore(data.length >= singleLimit);
+          }
         }
 
         const prevId = selectedIdRef.current;
@@ -333,7 +383,11 @@ export function useOperationalInbox(options: InboxOptions = {}) {
       setActiveChatId(id);
       if (id) {
         markConversationRead(id);
-        setConversations((prev) => prev.map((c) => (c.id === id ? { ...c, unreadCount: 0 } : c)));
+        setConversations((prev) => {
+          const target = prev.find((c) => c.id === id);
+          if (!target || (target.unreadCount ?? 0) === 0) return prev;
+          return prev.map((c) => (c.id === id ? { ...c, unreadCount: 0 } : c));
+        });
         void conversationGateway.markAsRead(id).catch(() => {});
       }
     },
@@ -460,9 +514,11 @@ export function useOperationalInbox(options: InboxOptions = {}) {
     markConversationRead(selectedId);
 
     // Optimísticamente garantizar que la conversación abierta tenga 0 en el badge local
-    setConversations((prev) =>
-      prev.map((c) => (c.id === selectedId ? { ...c, unreadCount: 0 } : c)),
-    );
+    setConversations((prev) => {
+      const target = prev.find((c) => c.id === selectedId);
+      if (!target || (target.unreadCount ?? 0) === 0) return prev;
+      return prev.map((c) => (c.id === selectedId ? { ...c, unreadCount: 0 } : c));
+    });
     void conversationGateway.markAsRead(selectedId).catch(() => {});
 
     const isAbortError = (err: unknown) => err instanceof Error && err.name === "AbortError";
@@ -1100,15 +1156,12 @@ export function useOperationalInbox(options: InboxOptions = {}) {
             offset: existingCount,
           });
           if (effectiveStatus === "resolved") {
-            resolvedLimitRef.current = Math.min(
-              500,
-              Math.max(resolvedLimitRef.current, existingCount + more.length),
+            resolvedLimitRef.current = Math.max(
+              resolvedLimitRef.current,
+              existingCount + more.length,
             );
           } else if (effectiveStatus === "closed") {
-            closedLimitRef.current = Math.min(
-              500,
-              Math.max(closedLimitRef.current, existingCount + more.length),
-            );
+            closedLimitRef.current = Math.max(closedLimitRef.current, existingCount + more.length);
           }
           if (more.length < PAGE_SIZE) {
             hasMoreByStatusRef.current[effectiveStatus] = false;
@@ -1130,7 +1183,10 @@ export function useOperationalInbox(options: InboxOptions = {}) {
             limit: PAGE_SIZE,
             offset: currentLen,
           });
-          singleStatusLimitRef.current = Math.min(500, currentLen + more.length);
+          singleStatusLimitRef.current = Math.max(
+            singleStatusLimitRef.current,
+            currentLen + more.length,
+          );
           setHasMore(more.length >= PAGE_SIZE);
           if (more.length > 0) {
             setConversations((prev) => {
