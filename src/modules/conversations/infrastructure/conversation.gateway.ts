@@ -43,6 +43,27 @@ export function listConversations(
   });
 }
 
+export type ConversationStatusCounts = {
+  open: number;
+  pending: number;
+  resolved: number;
+  closed: number;
+};
+
+export function getConversationCounts(
+  filter?: {
+    departmentId?: string;
+    userId?: string;
+  },
+  options?: { signal?: AbortSignal; background?: boolean },
+): Promise<ConversationStatusCounts> {
+  return apiGet<ConversationStatusCounts>("/api/conversations/counts", {
+    query: filter,
+    signal: options?.signal,
+    background: options?.background,
+  });
+}
+
 export function searchConversations(
   query: string,
   filter?: {

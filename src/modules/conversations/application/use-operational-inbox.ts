@@ -42,6 +42,7 @@ type InboxOptions = {
 export function useOperationalInbox(options: InboxOptions = {}) {
   const session = useSession();
   const [conversations, setConversations] = useState<ConversationDto[]>([]);
+  const [statusCounts, setStatusCounts] = useState<conversationGateway.ConversationStatusCounts | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<MessageDto[]>([]);
   const [hasMoreMessages, setHasMoreMessages] = useState(false);
@@ -159,6 +160,18 @@ export function useOperationalInbox(options: InboxOptions = {}) {
 
           if (seq !== reloadSeqRef.current || controller.signal.aborted) return;
 
+          void conversationGateway
+            .getConversationCounts(
+              { departmentId: options.departmentId, userId: options.agentId },
+              { signal: controller.signal, background: opts?.silent },
+            )
+            .then((counts) => {
+              if (seq === reloadSeqRef.current && !controller.signal.aborted) {
+                setStatusCounts(counts);
+              }
+            })
+            .catch(() => {});
+
           const seenIds = new Set<string>();
           data = [];
           for (const bucket of [openList, pendingList, resolvedList, closedList]) {
@@ -191,6 +204,18 @@ export function useOperationalInbox(options: InboxOptions = {}) {
 
           if (seq !== reloadSeqRef.current || controller.signal.aborted) return;
 
+          void conversationGateway
+            .getConversationCounts(
+              { departmentId: options.departmentId, userId: options.agentId },
+              { signal: controller.signal, background: opts?.silent },
+            )
+            .then((counts) => {
+              if (seq === reloadSeqRef.current && !controller.signal.aborted) {
+                setStatusCounts(counts);
+              }
+            })
+            .catch(() => {});
+
           setHasMore(data.length >= singleLimit);
         }
 
@@ -213,6 +238,18 @@ export function useOperationalInbox(options: InboxOptions = {}) {
                 signal: controller.signal,
               });
               if (seq !== reloadSeqRef.current || controller.signal.aborted) return;
+
+          void conversationGateway
+            .getConversationCounts(
+              { departmentId: options.departmentId, userId: options.agentId },
+              { signal: controller.signal, background: opts?.silent },
+            )
+            .then((counts) => {
+              if (seq === reloadSeqRef.current && !controller.signal.aborted) {
+                setStatusCounts(counts);
+              }
+            })
+            .catch(() => {});
               if (single) {
                 data = [single, ...data];
               }
@@ -1100,14 +1137,14 @@ export function useOperationalInbox(options: InboxOptions = {}) {
             offset: existingCount,
           });
           if (effectiveStatus === "resolved") {
-            resolvedLimitRef.current = Math.min(
-              500,
-              Math.max(resolvedLimitRef.current, existingCount + more.length),
+            resolvedLimitRef.current = Math.max(
+              resolvedLimitRef.current,
+              existingCount + more.length,
             );
           } else if (effectiveStatus === "closed") {
-            closedLimitRef.current = Math.min(
-              500,
-              Math.max(closedLimitRef.current, existingCount + more.length),
+            closedLimitRef.current = Math.max(
+              closedLimitRef.current,
+              existingCount + more.length,
             );
           }
           if (more.length < PAGE_SIZE) {
@@ -1130,7 +1167,7 @@ export function useOperationalInbox(options: InboxOptions = {}) {
             limit: PAGE_SIZE,
             offset: currentLen,
           });
-          singleStatusLimitRef.current = Math.min(500, currentLen + more.length);
+          singleStatusLimitRef.current = currentLen + more.length;
           setHasMore(more.length >= PAGE_SIZE);
           if (more.length > 0) {
             setConversations((prev) => {
@@ -1150,6 +1187,7 @@ export function useOperationalInbox(options: InboxOptions = {}) {
   return {
     session,
     conversations,
+    statusCounts,
     hasMore,
     loadingMore,
     loadMore,
