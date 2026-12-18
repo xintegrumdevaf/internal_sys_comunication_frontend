@@ -50,7 +50,10 @@ vi.mock("@/modules/cases/application/use-case-actions", () => ({
   }),
 }));
 
-function makeConversation(index: number, status: ConversationDto["status"] = "resolved"): ConversationDto {
+function makeConversation(
+  index: number,
+  status: ConversationDto["status"] = "resolved",
+): ConversationDto {
   const ts = new Date(Date.UTC(2026, 0, 1, 0, 0, 0) - index * 60_000).toISOString();
   return {
     id: `${status}-${index}`,
