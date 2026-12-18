@@ -6,6 +6,9 @@ All notable changes to this project will be documented in this file.
 
 ### Added & Changed
 
+- **Mostrar nombre del asesor asignado en mensajes salientes sin `agentId` (`ChatMessageItem.tsx`)**:
+  - Actualizado el fallback de `messageAgentName` para usar `assignedAgentName` cuando el mensaje saliente (`author === "agent"`) no incluye `agentId`, evitando mostrar `"Agente"` en lugar del nombre del asesor que atiende el caso.
+
 - **Scroll infinito sin tope de 500 y consulta de conteos reales (`use-operational-inbox.ts`, `conversation.gateway.ts`)**:
   - Eliminado el límite fijo de `500` en `loadMore` y en los refs de paginación de `use-operational-inbox.ts` para permitir cargar más de 500 casos al hacer scroll.
   - Agregado `getConversationCounts` (`/api/conversations/counts`) y expuesto `statusCounts` en `useOperationalInbox`.
@@ -908,6 +911,9 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added & Changed
+
+- **Mostrar nombre del asesor asignado en mensajes salientes sin `agentId` (`ChatMessageItem.tsx`)**:
+  - Actualizado el fallback de `messageAgentName` para usar `assignedAgentName` cuando el mensaje saliente (`author === "agent"`) no incluye `agentId`, evitando mostrar `"Agente"` en lugar del nombre del asesor que atiende el caso.
 
 - **Scroll infinito sin tope de 500 y consulta de conteos reales (`use-operational-inbox.ts`, `conversation.gateway.ts`)**:
   - Eliminado el límite fijo de `500` en `loadMore` y en los refs de paginación de `use-operational-inbox.ts` para permitir cargar más de 500 casos al hacer scroll.
