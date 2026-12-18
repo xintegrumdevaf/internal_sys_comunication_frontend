@@ -117,7 +117,7 @@ export function ChatMessageItem({
     (m.agentId ? directory.find((a) => a.id === m.agentId)?.name : null) ||
     (m.agentId && session && m.agentId === session.id ? session.name || "Tú" : null) ||
     (isAssignedToMe && m.agentId ? "Tú" : null) ||
-    (m.agentId ? assignedAgentName : null) ||
+    assignedAgentName ||
     "Agente";
 
   const isSticker = m.type === "sticker" || (m.body === "[sticker]" && !m.caption?.trim());
