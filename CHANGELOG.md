@@ -6,6 +6,13 @@ All notable changes to this project will be documented in this file.
 
 ### Added & Changed
 
+- **Mostrar nombre del asesor asignado en mensajes salientes sin `agentId` (`ChatMessageItem.tsx`)**:
+  - Actualizado el fallback de `messageAgentName` para usar `assignedAgentName` cuando el mensaje saliente (`author === "agent"`) no incluye `agentId`, evitando mostrar `"Agente"` en lugar del nombre del asesor que atiende el caso.
+
+- **Scroll infinito sin tope de 500 y consulta de conteos reales (`use-operational-inbox.ts`, `conversation.gateway.ts`)**:
+  - Eliminado el límite fijo de `500` en `loadMore` y en los refs de paginación de `use-operational-inbox.ts` para permitir cargar más de 500 casos al hacer scroll.
+  - Agregado `getConversationCounts` (`/api/conversations/counts`) y expuesto `statusCounts` en `useOperationalInbox`.
+
 - **Corrección del webhook automático de Coolify v4.7 en CI/CD (`.github/workflows/deploy.yml`, `README.md`)**:
   - _Problema_: Coolify v4.7 cambió el endpoint de deploy webhook de `GET` a `POST` (`{"message":"This endpoint has changed to a POST request."}`) y `curl -sS` sin `--fail-with-body` devolvía código `0`, marcando el workflow en verde sin disparar el despliegue automático.
   - _Solución_: Se actualizó el trigger de `test` y `main` a `-X POST` con `--fail-with-body`, validación explícita de secrets y paso de variables mediante `env:`.
@@ -904,6 +911,13 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added & Changed
+
+- **Mostrar nombre del asesor asignado en mensajes salientes sin `agentId` (`ChatMessageItem.tsx`)**:
+  - Actualizado el fallback de `messageAgentName` para usar `assignedAgentName` cuando el mensaje saliente (`author === "agent"`) no incluye `agentId`, evitando mostrar `"Agente"` en lugar del nombre del asesor que atiende el caso.
+
+- **Scroll infinito sin tope de 500 y consulta de conteos reales (`use-operational-inbox.ts`, `conversation.gateway.ts`)**:
+  - Eliminado el límite fijo de `500` en `loadMore` y en los refs de paginación de `use-operational-inbox.ts` para permitir cargar más de 500 casos al hacer scroll.
+  - Agregado `getConversationCounts` (`/api/conversations/counts`) y expuesto `statusCounts` en `useOperationalInbox`.
 
 - **Sanitización de colas activas contra departamentos vigentes y actualización a `v0.2.33` (`session.ts`, `use-session.ts`, `use-agent-directory-admin.ts`, `session.test.ts`, `package.json`, `AppShell.tsx`, `docs/spec/04_ASSIGNMENT_MANAGEMENT.md`)**:
   - *Problema*: Si un agente tenía colas previas en `activeDepartmentIds` de un departamento que luego le fue revocado, la sesión en UI podía conservar ese ID residual hasta una actualización manual.
