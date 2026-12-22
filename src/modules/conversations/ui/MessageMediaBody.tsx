@@ -79,9 +79,9 @@ export function MessageMediaBody({
 
   const isPdf =
     !isVideo &&
-    (message.mimeType?.includes("pdf") ||
-      message.filename?.toLowerCase().endsWith(".pdf") ||
-      (isFile && !message.mimeType));
+    (Boolean(message.mimeType?.toLowerCase().includes("pdf")) ||
+      Boolean(message.filename?.toLowerCase().endsWith(".pdf")) ||
+      Boolean(mediaUrl?.match(/\.pdf(\?.*)?$/i)));
 
   const isSticker =
     message.type === "sticker" ||
@@ -382,7 +382,8 @@ export function MessageMediaBody({
                   {filename}
                 </p>
                 <p className="text-[10px] text-muted-foreground uppercase tracking-wider mt-0.5 font-medium">
-                  {message.mimeType?.split("/")[1]?.toUpperCase() || "DOCUMENTO PDF"}
+                  {message.mimeType?.split("/")[1]?.toUpperCase() ||
+                    (isPdf ? "DOCUMENTO PDF" : "DOCUMENTO")}
                 </p>
               </div>
             </div>

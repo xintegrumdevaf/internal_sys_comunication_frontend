@@ -57,6 +57,34 @@ describe("MessageMediaBody - PDF", () => {
     expect(link.getAttribute("href")).toContain("/api/media");
     expect(link.getAttribute("download")).toBe("voucher.pdf");
   });
+
+  it("no renderiza iframe ni dispara descarga automática cuando type === 'document' sin mimeType ni extensión .pdf", () => {
+    const msg = createMockMessage({
+      type: "document",
+      mediaId: "media-docx-123",
+      filename: undefined,
+      mimeType: undefined,
+      body: "[document]",
+    });
+
+    const { container } = render(<MessageMediaBody message={msg} />);
+    expect(container.querySelector("iframe")).toBeNull();
+    expect(screen.getByText("Documento")).toBeInTheDocument();
+    expect(screen.getByText("DOCUMENTO")).toBeInTheDocument();
+  });
+
+  it("no renderiza iframe cuando el archivo es .docx", () => {
+    const msg = createMockMessage({
+      type: "document",
+      mediaId: "media-docx-456",
+      filename: "contrato.docx",
+      mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    });
+
+    const { container } = render(<MessageMediaBody message={msg} />);
+    expect(container.querySelector("iframe")).toBeNull();
+    expect(screen.getByText("contrato.docx")).toBeInTheDocument();
+  });
 });
 
 describe("MessageMediaBody - Video", () => {

@@ -6,6 +6,13 @@ All notable changes to this project will be documented in this file.
 
 ### Added & Changed
 
+- **Mover notificaciones toast a la esquina inferior izquierda en escritorio (`src/components/ui/sonner.tsx`, `docs/spec/03_REALTIME_NOTIFICATIONS.md`)**:
+  - Actualizada la posición de `<Sonner />` de `"bottom-right"` a `"bottom-left"` en escritorio (manteniendo `"bottom-center"` en móvil) y ajustado `offset` de `{ bottom: 72, right: 20 }` a `{ bottom: 72, left: 20 }` para evitar superposición con el panel lateral derecho de detalles del caso.
+
+- **Evitar descarga automática de archivos `.docx` u otros documentos sin `mimeType` al abrir un chat (`MessageMediaBody.tsx`, `MessageMediaBody.test.tsx`)**:
+  - *Causa raíz*: `isPdf` evaluaba `(isFile && !message.mimeType)` como `true`, por lo que documentos sin `mimeType` o no-PDF se renderizaban dentro de un `<iframe>` apuntando a `/api/media`, provocando que el navegador descargara automáticamente archivos `.docx` al entrar a la conversación.
+  - *Solución*: Restringido `isPdf` únicamente a documentos con `mimeType` de PDF o extensión `.pdf` en `filename`/`mediaUrl`, actualizado el texto fallback a `"DOCUMENTO"` cuando `!isPdf`, y agregadas pruebas de regresión en `MessageMediaBody.test.tsx`.
+
 - **Mostrar nombre del asesor asignado en mensajes salientes sin `agentId` (`ChatMessageItem.tsx`)**:
   - Actualizado el fallback de `messageAgentName` para usar `assignedAgentName` cuando el mensaje saliente (`author === "agent"`) no incluye `agentId`, evitando mostrar `"Agente"` en lugar del nombre del asesor que atiende el caso.
 
@@ -911,6 +918,13 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added & Changed
+
+- **Mover notificaciones toast a la esquina inferior izquierda en escritorio (`src/components/ui/sonner.tsx`, `docs/spec/03_REALTIME_NOTIFICATIONS.md`)**:
+  - Actualizada la posición de `<Sonner />` de `"bottom-right"` a `"bottom-left"` en escritorio (manteniendo `"bottom-center"` en móvil) y ajustado `offset` de `{ bottom: 72, right: 20 }` a `{ bottom: 72, left: 20 }` para evitar superposición con el panel lateral derecho de detalles del caso.
+
+- **Evitar descarga automática de archivos `.docx` u otros documentos sin `mimeType` al abrir un chat (`MessageMediaBody.tsx`, `MessageMediaBody.test.tsx`)**:
+  - *Causa raíz*: `isPdf` evaluaba `(isFile && !message.mimeType)` como `true`, por lo que documentos sin `mimeType` o no-PDF se renderizaban dentro de un `<iframe>` apuntando a `/api/media`, provocando que el navegador descargara automáticamente archivos `.docx` al entrar a la conversación.
+  - *Solución*: Restringido `isPdf` únicamente a documentos con `mimeType` de PDF o extensión `.pdf` en `filename`/`mediaUrl`, actualizado el texto fallback a `"DOCUMENTO"` cuando `!isPdf`, y agregadas pruebas de regresión en `MessageMediaBody.test.tsx`.
 
 - **Mostrar nombre del asesor asignado en mensajes salientes sin `agentId` (`ChatMessageItem.tsx`)**:
   - Actualizado el fallback de `messageAgentName` para usar `assignedAgentName` cuando el mensaje saliente (`author === "agent"`) no incluye `agentId`, evitando mostrar `"Agente"` en lugar del nombre del asesor que atiende el caso.
