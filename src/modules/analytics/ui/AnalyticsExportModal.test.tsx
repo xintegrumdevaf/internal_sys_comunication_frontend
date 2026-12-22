@@ -298,4 +298,95 @@ describe("AnalyticsExportModal", () => {
       expect(screen.getByRole("cell", { name: "Lucía Herrera" })).toBeInTheDocument();
     });
   });
+
+  it("mantiene el departamento seleccionado aunque el padre re-renderice con una nueva referencia de departments", async () => {
+    vi.spyOn(analyticsApi, "getExportEstimate").mockResolvedValue({
+      totalCases: 28,
+      uniqueCustomers: 21,
+      agentsCount: 2,
+      departmentsCount: 2,
+      maxRowsPerSheet: 50000,
+      exceedsLimit: false,
+    });
+    vi.spyOn(analyticsApi, "getOverview").mockResolvedValue({
+      totalCases: 28,
+      activeCases: 2,
+      completedCases: 26,
+      botContainmentRate: 50,
+      avgResolutionTimeMinutes: 10,
+      avgQueueWaitTimeSeconds: 20,
+      escalationRate: 50,
+    });
+    vi.spyOn(analyticsApi, "getDepartmentsSummary").mockResolvedValue([]);
+    vi.spyOn(analyticsApi, "getCasesDistribution").mockResolvedValue({
+      totalCases: 28,
+      byWorkflow: [],
+      byFinalStatus: [],
+      topEscalationReasons: [],
+    });
+    vi.spyOn(analyticsApi, "getAIEfficiency").mockResolvedValue({
+      overallContainmentRate: 50,
+      botCompletedCases: 14,
+      humanEscalatedCases: 14,
+      funnelDropOff: [],
+      unclearTriageCount: 0,
+    });
+    vi.spyOn(analyticsApi, "getAgentsPerformance").mockResolvedValue([]);
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    const initialDepts = [
+      {
+        id: "dept-facturacion",
+        name: "Facturación",
+        slug: "billing",
+        visibility: "shared" as const,
+        active: true,
+      },
+      {
+        id: "dept-soporte",
+        name: "Soporte",
+        slug: "support",
+        visibility: "shared" as const,
+        active: true,
+      },
+    ];
+
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <AnalyticsExportModal
+          isOpen
+          onClose={vi.fn()}
+          filters={{ from: "2026-04-01T00:00:00Z", to: "2026-04-07T23:59:59Z" }}
+          departments={initialDepts}
+          allowGlobalScope
+          agents={[]}
+        />
+      </QueryClientProvider>,
+    );
+
+    const select = screen.getByLabelText("Departamento") as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: "dept-facturacion" } });
+    expect(select.value).toBe("dept-facturacion");
+
+    // Simular re-render del padre con un nuevo arreglo departments (p.ej. tras refetch en background)
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <AnalyticsExportModal
+          isOpen
+          onClose={vi.fn()}
+          filters={{ from: "2026-04-01T00:00:00Z", to: "2026-04-07T23:59:59Z" }}
+          departments={[...initialDepts]}
+          allowGlobalScope
+          agents={[]}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect((screen.getByLabelText("Departamento") as HTMLSelectElement).value).toBe(
+      "dept-facturacion",
+    );
+  });
 });
