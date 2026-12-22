@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   FileSpreadsheet,
@@ -53,16 +53,27 @@ export function AnalyticsExportModal({
   const [focusedSheet, setFocusedSheet] = useState<AnalyticsExportSection>("summary");
   const [mobileView, setMobileView] = useState<"config" | "preview">("config");
   const [isDownloading, setIsDownloading] = useState(false);
+  const wasOpenRef = useRef(false);
 
   useEffect(() => {
+    const justOpened = isOpen && !wasOpenRef.current;
+    wasOpenRef.current = isOpen;
     if (!isOpen) return;
-    const defaultDept =
-      filters.departmentId ?? (!allowGlobalScope && departments[0] ? departments[0].id : "");
-    setSelectedDepartmentId(defaultDept);
-    setSelectedAgentId("");
-    setFocusedSheet("summary");
-    setMobileView("config");
-  }, [isOpen, filters.departmentId, allowGlobalScope, departments]);
+
+    if (justOpened) {
+      const defaultDept =
+        filters.departmentId ?? (!allowGlobalScope && departments[0] ? departments[0].id : "");
+      setSelectedDepartmentId(defaultDept);
+      setSelectedAgentId("");
+      setFocusedSheet("summary");
+      setMobileView("config");
+      return;
+    }
+
+    if (!allowGlobalScope && !selectedDepartmentId && departments[0]) {
+      setSelectedDepartmentId(departments[0].id);
+    }
+  }, [isOpen, filters.departmentId, allowGlobalScope, departments, selectedDepartmentId]);
 
   const { data: estimate, isLoading: loadingEstimate } = useAnalyticsExportEstimate(
     {
