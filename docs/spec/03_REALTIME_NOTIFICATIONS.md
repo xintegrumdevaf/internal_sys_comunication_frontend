@@ -68,3 +68,7 @@ Contenido (de `GET /api/cases/:id/summary`, `01_DATA_MODEL.md` §3 `CaseSummaryD
 ## 5. Estado de conexión visible
 
 Un indicador pequeño (punto verde/gris) en `AppShell` refleja `connected` del hook SSE — si se pierde la conexión, el agente lo nota en vez de pensar que no hay actividad nueva.
+
+## 6. Posicionamiento de notificaciones toast
+
+El componente global `<Toaster />` (`src/components/ui/sonner.tsx`, montado en `src/routes/__root.tsx`) posiciona los toasts (tanto alertas en tiempo real como confirmaciones de acciones) en `bottom-left` en escritorio (`offset: { bottom: 72, left: 20 }`) y `bottom-center` en móvil (`< 640px`), evitando cubrir el panel derecho de detalles y acciones del caso.
