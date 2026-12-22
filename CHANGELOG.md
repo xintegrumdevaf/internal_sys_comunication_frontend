@@ -6,6 +6,10 @@ All notable changes to this project will be documented in this file.
 
 ### Added & Changed
 
+- **Control de Asistencia y Sesiones en Analíticas y Evolución de Score en Calidad (`AgentSessionsTab.tsx`, `AnalyticsDashboard.tsx`, `AnalyticsExportModal.tsx`, `AnalyticsExcelPreviewPanel.tsx`, `QualityScoreEvolutionPanel.tsx`, `QualityBoard.tsx`)**:
+  - Agregada la pestaña **Asistencia y Sesiones** en `AnalyticsDashboard` y la hoja **5. Asistencia y Sesiones** en `AnalyticsExportModal` / `AnalyticsExcelPreviewPanel` (junto con su vista previa en vivo), mostrando ingresos, tiempo en el sistema, estado conectado/desconectado, activación de asignación automática y cierres por inactividad.
+  - Agregada la pestaña **Evolución de Score** en `QualityBoard` (`QualityScoreEvolutionPanel`) con selector **Diario / Semanal / Mensual**, gráfica comparativa multi-agente (`Recharts`) frente al promedio del equipo y tabla de crecimiento (`deltaScore` vs período anterior y sparklines).
+
 - **Mover notificaciones toast a la esquina inferior izquierda en escritorio (`src/components/ui/sonner.tsx`, `docs/spec/03_REALTIME_NOTIFICATIONS.md`)**:
   - Actualizada la posición de `<Sonner />` de `"bottom-right"` a `"bottom-left"` en escritorio (manteniendo `"bottom-center"` en móvil) y ajustado `offset` de `{ bottom: 72, right: 20 }` a `{ bottom: 72, left: 20 }` para evitar superposición con el panel lateral derecho de detalles del caso.
 
@@ -918,6 +922,10 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added & Changed
+
+- **Control de Asistencia y Sesiones en Analíticas y Evolución de Score en Calidad (`AgentSessionsTab.tsx`, `AnalyticsDashboard.tsx`, `AnalyticsExportModal.tsx`, `AnalyticsExcelPreviewPanel.tsx`, `QualityScoreEvolutionPanel.tsx`, `QualityBoard.tsx`)**:
+  - Agregada la pestaña **Asistencia y Sesiones** en `AnalyticsDashboard` y la hoja **5. Asistencia y Sesiones** en `AnalyticsExportModal` / `AnalyticsExcelPreviewPanel` (junto con su vista previa en vivo), mostrando ingresos, tiempo en el sistema, estado conectado/desconectado, activación de asignación automática y cierres por inactividad.
+  - Agregada la pestaña **Evolución de Score** en `QualityBoard` (`QualityScoreEvolutionPanel`) con selector **Diario / Semanal / Mensual**, gráfica comparativa multi-agente (`Recharts`) frente al promedio del equipo y tabla de crecimiento (`deltaScore` vs período anterior y sparklines).
 
 - **Mover notificaciones toast a la esquina inferior izquierda en escritorio (`src/components/ui/sonner.tsx`, `docs/spec/03_REALTIME_NOTIFICATIONS.md`)**:
   - Actualizada la posición de `<Sonner />` de `"bottom-right"` a `"bottom-left"` en escritorio (manteniendo `"bottom-center"` en móvil) y ajustado `offset` de `{ bottom: 72, right: 20 }` a `{ bottom: 72, left: 20 }` para evitar superposición con el panel lateral derecho de detalles del caso.

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AlertCircle, BarChart3, Briefcase, Users } from "lucide-react";
+import { AlertCircle, BarChart3, Briefcase, Clock, Users } from "lucide-react";
 import { useAnalyticsCustomers, useAnalyticsDashboard } from "../application/use-analytics";
 import {
   type AgentPerformanceDto,
@@ -17,13 +17,14 @@ import { AgentPerformanceTable } from "./AgentPerformanceTable";
 import { AgentRecentCasesDrawer } from "./AgentRecentCasesDrawer";
 import { AttendedCasesTable } from "./AttendedCasesTable";
 import { AttendedCustomersTable } from "./AttendedCustomersTable";
+import { AgentSessionsTab } from "./AgentSessionsTab";
 import { HourlyDemandChart } from "./HourlyDemandChart";
 import { BurnRateTrendChart } from "./BurnRateTrendChart";
 import { ResolutionFunnelChart } from "./ResolutionFunnelChart";
 import { RootCausesChart } from "./RootCausesChart";
 import { FcrQualityCard } from "./FcrQualityCard";
 
-export type AnalyticsViewTab = "summary" | "cases" | "customers";
+export type AnalyticsViewTab = "summary" | "cases" | "customers" | "sessions";
 
 export type AnalyticsUrlSearchParams = {
   tab?: AnalyticsViewTab;
@@ -158,6 +159,19 @@ export function AnalyticsDashboard({ searchParams, onSearchChange }: AnalyticsDa
           <Users className="size-3.5" />
           <span>Clientes Atendidos</span>
         </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("sessions")}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            activeTab === "sessions"
+              ? "bg-primary text-primary-foreground shadow-xs"
+              : "bg-card border border-border text-muted-foreground hover:text-foreground hover:bg-muted/60"
+          }`}
+        >
+          <Clock className="size-3.5" />
+          <span>Asistencia y Sesiones</span>
+        </button>
       </div>
 
       {/* Mensaje de Error si falla la API */}
@@ -273,6 +287,8 @@ export function AnalyticsDashboard({ searchParams, onSearchChange }: AnalyticsDa
           onSearchChange={onSearchChange}
         />
       )}
+
+      {activeTab === "sessions" && <AgentSessionsTab filters={filters} />}
 
       {/* Drawer Lateral: Últimos Casos de un Agente */}
       <AgentRecentCasesDrawer

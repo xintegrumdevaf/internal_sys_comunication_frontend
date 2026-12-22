@@ -48,6 +48,7 @@ export function AnalyticsExportModal({
     agents: true,
     cases: false,
     customers: false,
+    sessions: false,
   });
   const [focusedSheet, setFocusedSheet] = useState<AnalyticsExportSection>("summary");
   const [mobileView, setMobileView] = useState<"config" | "preview">("config");
@@ -96,6 +97,7 @@ export function AnalyticsExportModal({
       agents: true,
       cases: preset === "full",
       customers: preset === "full",
+      sessions: preset === "full",
     });
   };
 
@@ -184,6 +186,15 @@ export function AnalyticsExportModal({
           : `${(estimate?.uniqueCustomers ?? 0).toLocaleString("es-EC")} clientes únicos`
       }).`,
     },
+    {
+      key: "sessions",
+      title: "5. Asistencia y Sesiones",
+      description: `Ingresos, tiempo en el sistema, conexión, auto-asignación y cierres por inactividad (${
+        loadingEstimate
+          ? "calculando..."
+          : `${(estimate?.sessionsCount ?? 0).toLocaleString("es-EC")} sesiones`
+      }).`,
+    },
   ];
 
   const content = (
@@ -270,13 +281,17 @@ export function AnalyticsExportModal({
                 type="button"
                 onClick={() => applyPreset("full")}
                 className={`px-3 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
-                  sections.summary && sections.agents && sections.cases && sections.customers
+                  sections.summary &&
+                  sections.agents &&
+                  sections.cases &&
+                  sections.customers &&
+                  sections.sessions
                     ? "border-primary bg-primary/10 text-foreground font-bold"
                     : "border-border bg-background hover:bg-muted text-muted-foreground font-semibold"
                 }`}
               >
                 <div>Reporte Completo</div>
-                <div className="text-[11px] font-normal opacity-80">Las 4 hojas (streaming)</div>
+                <div className="text-[11px] font-normal opacity-80">Las 5 hojas (streaming)</div>
               </button>
             </div>
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ShieldCheck, Loader2 } from "lucide-react";
+import { ShieldCheck, Loader2, TrendingUp } from "lucide-react";
 import { useDepartmentsQuery, useDirectoryUsers } from "@/modules/identity/application/use-session";
 import {
   highFindingCount,
@@ -12,6 +12,7 @@ import { QualityStatsCards } from "@/modules/quality/ui/QualityStatsCards";
 import { QualityFiltersBar } from "@/modules/quality/ui/QualityFiltersBar";
 import { QualityRankingTable } from "@/modules/quality/ui/QualityRankingTable";
 import { QualityReviewsTable } from "@/modules/quality/ui/QualityReviewsTable";
+import { QualityScoreEvolutionPanel } from "@/modules/quality/ui/QualityScoreEvolutionPanel";
 import { useSlaConfig } from "@/modules/sla/application/use-sla-config";
 import { SlaSettingsModal } from "@/modules/sla/ui/SlaSettingsModal";
 
@@ -41,6 +42,7 @@ export function QualityBoard({
 }) {
   const { config: slaConfig } = useSlaConfig();
   const [slaModalOpen, setSlaModalOpen] = useState(false);
+  const [activeView, setActiveView] = useState<"reviews" | "evolution">("reviews");
   const { data: departments = [] } = useDepartmentsQuery();
   const directory = useDirectoryUsers();
   const {
@@ -204,7 +206,35 @@ export function QualityBoard({
       </div>
 
       {/* Barra de Filtros Unificada con Radix Select y Filtro de Críticos */}
-      <div className="shrink-0">
+      <div className="shrink-0 space-y-3">
+        <div className="flex items-center gap-2 border-b border-border pb-2.5">
+          <button
+            type="button"
+            onClick={() => setActiveView("reviews")}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              activeView === "reviews"
+                ? "bg-primary text-primary-foreground shadow-xs"
+                : "bg-card border border-border text-muted-foreground hover:text-foreground hover:bg-muted/60"
+            }`}
+          >
+            <ShieldCheck className="size-3.5" />
+            <span>Supervisión y Evaluaciones</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveView("evolution")}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              activeView === "evolution"
+                ? "bg-primary text-primary-foreground shadow-xs"
+                : "bg-card border border-border text-muted-foreground hover:text-foreground hover:bg-muted/60"
+            }`}
+          >
+            <TrendingUp className="size-3.5" />
+            <span>Evolución de Score</span>
+          </button>
+        </div>
+
         <QualityFiltersBar
           filters={filters}
           setFilters={setFilters}
@@ -223,38 +253,46 @@ export function QualityBoard({
         />
       </div>
 
-      {/* Tablas de Ranking y Reviews con Scroll Acotado y Paginación */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1 min-h-[480px] items-stretch">
-        <QualityRankingTable
-          stats={stats}
-          loading={loading}
-          refreshing={refreshing}
-          selectedAgentId={filters.agentId}
-          onSelectAgent={(agentId) =>
-            setFilters((p) => ({
-              ...p,
-              agentId: p.agentId === agentId ? "" : agentId,
-            }))
-          }
+      {activeView === "evolution" ? (
+        <QualityScoreEvolutionPanel
+          from={filters.from}
+          to={filters.to}
+          departmentId={filters.departmentId}
+          agentId={filters.agentId}
         />
+      ) : (
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1 min-h-[480px] items-stretch">
+          <QualityRankingTable
+            stats={stats}
+            loading={loading}
+            refreshing={refreshing}
+            selectedAgentId={filters.agentId}
+            onSelectAgent={(agentId) =>
+              setFilters((p) => ({
+                ...p,
+                agentId: p.agentId === agentId ? "" : agentId,
+              }))
+            }
+          />
 
-        <QualityReviewsTable
-          reviews={reviews}
-          loading={loading}
-          refreshing={refreshing}
-          listTitle={listTitle}
-          showAgentColumn={showAgentColumn}
-          agentName={agentName}
-          onSelectReview={onSelectReview}
-          onClearAgentFilter={
-            filters.agentId ? () => setFilters((p) => ({ ...p, agentId: "" })) : undefined
-          }
-          analyzingCaseId={analyzingCaseId}
-          batchBusy={batchBusy}
-          analyzeChat={analyzeChat}
-          analyzeBtnLabel={analyzeBtnLabel}
-        />
-      </section>
+          <QualityReviewsTable
+            reviews={reviews}
+            loading={loading}
+            refreshing={refreshing}
+            listTitle={listTitle}
+            showAgentColumn={showAgentColumn}
+            agentName={agentName}
+            onSelectReview={onSelectReview}
+            onClearAgentFilter={
+              filters.agentId ? () => setFilters((p) => ({ ...p, agentId: "" })) : undefined
+            }
+            analyzingCaseId={analyzingCaseId}
+            batchBusy={batchBusy}
+            analyzeChat={analyzeChat}
+            analyzeBtnLabel={analyzeBtnLabel}
+          />
+        </section>
+      )}
 
       <SlaSettingsModal open={slaModalOpen} onOpenChange={setSlaModalOpen} />
     </div>

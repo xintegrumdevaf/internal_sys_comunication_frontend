@@ -54,6 +54,13 @@ Datos: `GET /api/quality/agents?from=&to=&departmentId=`.
 
 Datos: `GET /api/quality/reviews?...`.
 
+### 3.4 Evolución de Score (`QualityScoreEvolutionPanel.tsx`)
+
+- Pestaña **Evolución de Score** en `QualityBoard` con selector de granularidad (`day` / `week` / `month`: Diario, Semanal, Mensual).
+- Gráfica comparativa multi-agente (`Recharts`) frente al promedio del equipo y tabla de crecimiento con `deltaScore` respecto al período anterior y sparklines.
+
+Datos: `GET /api/quality/score-evolution?from=&to=&granularity=&departmentId=&agentId=`.
+
 ### 3.3 Detalle de review
 
 Layout denso tipo Whaticket (ver `docs/skills/ui-ux-design-principles.md`):

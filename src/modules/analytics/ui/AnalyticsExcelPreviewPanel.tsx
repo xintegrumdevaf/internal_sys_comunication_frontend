@@ -28,6 +28,7 @@ const SHEET_LABELS: Record<AnalyticsExportSection, string> = {
   agents: "2. Rendimiento Asesores",
   cases: "3. Detalle de Casos",
   customers: "4. Clientes Atendidos",
+  sessions: "5. Asistencia y Sesiones",
 };
 
 function formatDateEc24(iso?: string | null): string {
@@ -92,6 +93,7 @@ export function AnalyticsExcelPreviewPanel({
   const hasAgents = sections.includes("agents");
   const hasCases = sections.includes("cases");
   const hasCustomers = sections.includes("customers");
+  const hasSessions = sections.includes("sessions");
 
   const [
     overviewQuery,
@@ -101,6 +103,7 @@ export function AnalyticsExcelPreviewPanel({
     agentsQuery,
     casesQuery,
     customersQuery,
+    sessionsQuery,
   ] = useQueries({
     queries: [
       {
@@ -138,6 +141,11 @@ export function AnalyticsExcelPreviewPanel({
         queryFn: () => analyticsApi.listCustomers({ ...filters, agentId, page: 1, pageSize: 20 }),
         enabled: hasCustomers,
       },
+      {
+        queryKey: ["analytics-preview", "sessions", filters, agentId],
+        queryFn: () => analyticsApi.getAgentSessions({ ...filters, agentId }),
+        enabled: hasSessions,
+      },
     ],
   });
 
@@ -149,13 +157,15 @@ export function AnalyticsExcelPreviewPanel({
         aiQuery.isLoading)) ||
     (currentSheet === "agents" && agentsQuery.isLoading) ||
     (currentSheet === "cases" && casesQuery.isLoading) ||
-    (currentSheet === "customers" && customersQuery.isLoading);
+    (currentSheet === "customers" && customersQuery.isLoading) ||
+    (currentSheet === "sessions" && sessionsQuery.isLoading);
 
   const isError =
     (currentSheet === "summary" && overviewQuery.isError) ||
     (currentSheet === "agents" && agentsQuery.isError) ||
     (currentSheet === "cases" && casesQuery.isError) ||
-    (currentSheet === "customers" && customersQuery.isError);
+    (currentSheet === "customers" && customersQuery.isError) ||
+    (currentSheet === "sessions" && sessionsQuery.isError);
 
   const filteredAgents: AgentPerformanceDto[] = (agentsQuery.data ?? [])
     .filter((a) => !agentId || a.agentId === agentId)
@@ -512,6 +522,63 @@ export function AnalyticsExcelPreviewPanel({
                 <tr>
                   <td colSpan={10} className="p-6 text-center text-muted-foreground">
                     Sin clientes registrados para los filtros seleccionados.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        )}
+
+        {!isLoading && !isError && currentSheet === "sessions" && (
+          <table className="w-full text-[11px] border-collapse">
+            <thead>
+              <tr className="bg-muted/70 text-foreground">
+                <th className="p-2 border border-border text-left">Persona</th>
+                <th className="p-2 border border-border text-left">Área</th>
+                <th className="p-2 border border-border text-left">Hora Ingreso</th>
+                <th className="p-2 border border-border text-left">Hora Salida</th>
+                <th className="p-2 border border-border text-right">Tiempo</th>
+                <th className="p-2 border border-border text-left">Conexión</th>
+                <th className="p-2 border border-border text-left">Auto-Asignación</th>
+                <th className="p-2 border border-border text-left">Cerrado por Inactividad</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(sessionsQuery.data?.sessions ?? []).slice(0, 20).map((s) => {
+                const mins = Math.floor(s.durationSeconds / 60);
+                const hrs = Math.floor(mins / 60);
+                const durLabel = hrs > 0 ? `${hrs}h ${mins % 60}m` : `${mins}m`;
+                return (
+                  <tr key={s.sessionId} className="hover:bg-muted/20">
+                    <td className="p-2 border border-border font-medium">{s.agentName}</td>
+                    <td className="p-2 border border-border">
+                      {s.primaryDepartmentName ?? "Sin área"}
+                    </td>
+                    <td className="p-2 border border-border font-mono whitespace-nowrap">
+                      {formatDateEc24(s.loggedInAt)}
+                    </td>
+                    <td className="p-2 border border-border font-mono whitespace-nowrap">
+                      {s.loggedOutAt ? formatDateEc24(s.loggedOutAt) : "En línea"}
+                    </td>
+                    <td className="p-2 border border-border text-right font-semibold">
+                      {durLabel}
+                    </td>
+                    <td className="p-2 border border-border">
+                      {s.isConnected ? "Conectado" : "Desconectado"}
+                    </td>
+                    <td className="p-2 border border-border">
+                      {s.activatedAutoAssignInSession ? "Sí" : "No"}
+                    </td>
+                    <td className="p-2 border border-border">
+                      {s.closedByInactivity ? "Sí (Inactividad)" : "No"}
+                    </td>
+                  </tr>
+                );
+              })}
+              {(sessionsQuery.data?.sessions ?? []).length === 0 && (
+                <tr>
+                  <td colSpan={8} className="p-6 text-center text-muted-foreground">
+                    Sin sesiones registradas para los filtros seleccionados.
                   </td>
                 </tr>
               )}

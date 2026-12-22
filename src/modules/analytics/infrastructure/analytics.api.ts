@@ -2,6 +2,7 @@ import { ApiError, apiGet } from "@/shared/http/http-client";
 import { resolveApiUrl } from "@/shared/http/api-base";
 import type {
   AgentPerformanceDto,
+  AgentSessionsAnalyticsDto,
   AIEfficiencyDto,
   AnalyticsCasesFilterParams,
   AnalyticsCustomersFilterParams,
@@ -62,6 +63,11 @@ export const analyticsApi = {
 
   getExportEstimate: (params?: AnalyticsFilterParams & { agentId?: string }) =>
     apiGet<AnalyticsExportEstimateDto>("/api/analytics/export/estimate", {
+      query: params as Record<string, string | undefined>,
+    }),
+
+  getAgentSessions: (params?: AnalyticsFilterParams & { agentId?: string }) =>
+    apiGet<AgentSessionsAnalyticsDto>("/api/analytics/sessions", {
       query: params as Record<string, string | undefined>,
     }),
 

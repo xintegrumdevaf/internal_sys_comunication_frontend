@@ -84,9 +84,9 @@ describe("AnalyticsExportModal", () => {
       target: { value: "dept-facturacion" },
     });
 
-    // Cambiar al preset completo (las 4 hojas)
+    // Cambiar al preset completo (las 5 hojas)
     fireEvent.click(screen.getByText("Reporte Completo"));
-    expect(screen.getByText(/4 hojas seleccionadas/i)).toBeInTheDocument();
+    expect(screen.getByText(/5 hojas seleccionadas/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Descargar Excel/i }));
 
@@ -94,7 +94,7 @@ describe("AnalyticsExportModal", () => {
       expect(downloadSpy).toHaveBeenCalledWith(
         expect.objectContaining({
           departmentId: "dept-facturacion",
-          sections: ["summary", "agents", "cases", "customers"],
+          sections: ["summary", "agents", "cases", "customers", "sessions"],
         }),
       );
     });

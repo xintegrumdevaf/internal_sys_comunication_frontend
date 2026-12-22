@@ -6,6 +6,8 @@ import {
   type QualityCoachingNoteDto,
   type QualityReviewDto,
   type QualityReviewStatus,
+  type QualityScoreEvolutionDto,
+  type QualityScoreGranularity,
 } from "@/modules/quality/domain/quality-review";
 
 /** Puerto de infraestructura: /api/quality/* (07_QUALITY_SUPERVISION.md, backend Etapa 10). */
@@ -164,4 +166,22 @@ export async function reanalyzeAllQualityReviews(
     enqueued: data?.enqueued ?? 0,
     pendingTotal: data?.pendingTotal ?? 0,
   };
+}
+
+export async function getQualityScoreEvolution(params: {
+  from?: string;
+  to?: string;
+  granularity: QualityScoreGranularity;
+  departmentId?: string;
+  agentId?: string;
+}): Promise<QualityScoreEvolutionDto> {
+  return apiGet<QualityScoreEvolutionDto>("/api/quality/score-evolution", {
+    query: {
+      from: params.from,
+      to: params.to,
+      granularity: params.granularity,
+      departmentId: params.departmentId,
+      agentId: params.agentId,
+    },
+  });
 }

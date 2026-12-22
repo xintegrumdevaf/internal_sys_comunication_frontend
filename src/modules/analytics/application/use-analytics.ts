@@ -23,6 +23,8 @@ export const ANALYTICS_QUERY_KEYS = {
     ["analytics", "customers", params] as const,
   exportEstimate: (params: AnalyticsFilterParams & { agentId?: string }) =>
     ["analytics", "export-estimate", params] as const,
+  agentSessions: (params: AnalyticsFilterParams & { agentId?: string }) =>
+    ["analytics", "sessions", params] as const,
 };
 
 export function useAnalyticsOverview(params: AnalyticsFilterParams) {
@@ -105,6 +107,19 @@ export function useAnalyticsExportEstimate(
     queryKey: ANALYTICS_QUERY_KEYS.exportEstimate(params),
     queryFn: () => analyticsApi.getExportEstimate(params),
     staleTime: 15_000,
+    enabled,
+  });
+}
+
+export function useAgentSessions(
+  params: AnalyticsFilterParams & { agentId?: string },
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: ANALYTICS_QUERY_KEYS.agentSessions(params),
+    queryFn: () => analyticsApi.getAgentSessions(params),
+    staleTime: 15_000,
+    refetchInterval: 30_000,
     enabled,
   });
 }

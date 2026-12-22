@@ -292,3 +292,34 @@ export function normalizeAgentStats(
     avgFirstHumanReplyMs: raw.avgFirstHumanReplyMs ?? null,
   };
 }
+
+export type QualityScoreGranularity = "day" | "week" | "month";
+
+export type QualityScoreEvolutionBucketDto = {
+  bucket: string;
+  teamAvgScore: number | null;
+  teamReviewsCount: number;
+  byAgent: Record<string, { avgScore: number; reviewsCount: number }>;
+};
+
+export type AgentScoreGrowthSummaryDto = {
+  agentId: string;
+  agentName: string;
+  departmentName: string | null;
+  currentAvgScore: number | null;
+  currentReviewsCount: number;
+  previousAvgScore: number | null;
+  previousReviewsCount: number;
+  deltaScore: number | null;
+  trendPoints: Array<{ bucket: string; avgScore: number; reviewsCount: number }>;
+};
+
+export type QualityScoreEvolutionDto = {
+  granularity: QualityScoreGranularity;
+  from: string;
+  to: string;
+  previousFrom: string;
+  previousTo: string;
+  buckets: QualityScoreEvolutionBucketDto[];
+  agents: AgentScoreGrowthSummaryDto[];
+};
