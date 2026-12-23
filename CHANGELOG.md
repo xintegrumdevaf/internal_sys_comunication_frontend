@@ -6,6 +6,10 @@ All notable changes to this project will be documented in this file.
 
 ### Added & Changed
 
+- **Contadores reales de bandeja y recarga paginada sin truncamiento a 500 (`OperationalInbox.tsx`, `use-operational-inbox.ts`)**:
+  - Conectado `statusCounts` (`/api/conversations/counts`) desde `useOperationalInbox` a `openCount`, `pendingCount`, `resolvedCount` y `closedCount` en `OperationalInbox.tsx`, y actualizado el encabezado de la lista para mostrar `X de Y conversaciones` cuando existen más conversaciones en el servidor que las cargadas en memoria.
+  - Actualizada la recarga (`reload`) en `use-operational-inbox.ts` (`listPaged`) para consultar `resolved` y `closed` en bloques de hasta `200` (`offset: 0, 200, 400...`) cuando el rango cargado supera `200`, evitando truncamientos por límites máximos por petición en el backend y preservando el scroll infinito más allá de 500 chats.
+
 - **Control de Asistencia y Sesiones en Analíticas y Evolución de Score en Calidad (`AgentSessionsTab.tsx`, `AnalyticsDashboard.tsx`, `AnalyticsExportModal.tsx`, `AnalyticsExcelPreviewPanel.tsx`, `QualityScoreEvolutionPanel.tsx`, `QualityBoard.tsx`)**:
   - Agregada la pestaña **Asistencia y Sesiones** en `AnalyticsDashboard` y la hoja **5. Asistencia y Sesiones** en `AnalyticsExportModal` / `AnalyticsExcelPreviewPanel` (junto con su vista previa en vivo), mostrando ingresos, tiempo en el sistema, estado conectado/desconectado, activación de asignación automática y cierres por inactividad.
   - Agregada la pestaña **Evolución de Score** en `QualityBoard` (`QualityScoreEvolutionPanel`) con selector **Diario / Semanal / Mensual**, gráfica comparativa multi-agente (`Recharts`) frente al promedio del equipo y tabla de crecimiento (`deltaScore` vs período anterior y sparklines).
@@ -922,6 +926,10 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added & Changed
+
+- **Contadores reales de bandeja y recarga paginada sin truncamiento a 500 (`OperationalInbox.tsx`, `use-operational-inbox.ts`)**:
+  - Conectado `statusCounts` (`/api/conversations/counts`) desde `useOperationalInbox` a `openCount`, `pendingCount`, `resolvedCount` y `closedCount` en `OperationalInbox.tsx`, y actualizado el encabezado de la lista para mostrar `X de Y conversaciones` cuando existen más conversaciones en el servidor que las cargadas en memoria.
+  - Actualizada la recarga (`reload`) en `use-operational-inbox.ts` (`listPaged`) para consultar `resolved` y `closed` en bloques de hasta `200` (`offset: 0, 200, 400...`) cuando el rango cargado supera `200`, evitando truncamientos por límites máximos por petición en el backend y preservando el scroll infinito más allá de 500 chats.
 
 - **Control de Asistencia y Sesiones en Analíticas y Evolución de Score en Calidad (`AgentSessionsTab.tsx`, `AnalyticsDashboard.tsx`, `AnalyticsExportModal.tsx`, `AnalyticsExcelPreviewPanel.tsx`, `QualityScoreEvolutionPanel.tsx`, `QualityBoard.tsx`)**:
   - Agregada la pestaña **Asistencia y Sesiones** en `AnalyticsDashboard` y la hoja **5. Asistencia y Sesiones** en `AnalyticsExportModal` / `AnalyticsExcelPreviewPanel` (junto con su vista previa en vivo), mostrando ingresos, tiempo en el sistema, estado conectado/desconectado, activación de asignación automática y cierres por inactividad.

@@ -116,7 +116,48 @@ export function useOperationalInbox(options: InboxOptions = {}) {
         if (options.status === "all") {
           const resolvedLimit = resolvedLimitRef.current;
           const closedLimit = closedLimitRef.current;
-          const [openList, pendingList, resolvedList, closedList] = await Promise.all([
+          const listPaged = async (
+            status: ConversationStatus,
+            totalLimit: number,
+          ): Promise<{ items: ConversationDto[]; hasMore: boolean }> => {
+            const CHUNK_SIZE = 200;
+            if (totalLimit <= CHUNK_SIZE) {
+              const items = await conversationGateway.listConversations(
+                {
+                  departmentId: options.departmentId,
+                  userId: options.agentId,
+                  status,
+                  limit: totalLimit,
+                  offset: 0,
+                },
+                { signal: controller.signal },
+              );
+              return { items, hasMore: items.length >= totalLimit };
+            }
+            const items: ConversationDto[] = [];
+            let offset = 0;
+            while (offset < totalLimit) {
+              const chunkLimit = Math.min(CHUNK_SIZE, totalLimit - offset);
+              const chunk = await conversationGateway.listConversations(
+                {
+                  departmentId: options.departmentId,
+                  userId: options.agentId,
+                  status,
+                  limit: chunkLimit,
+                  offset,
+                },
+                { signal: controller.signal },
+              );
+              items.push(...chunk);
+              if (chunk.length < chunkLimit) {
+                return { items, hasMore: false };
+              }
+              offset += chunk.length;
+            }
+            return { items, hasMore: true };
+          };
+
+          const [openList, pendingList, resolvedRes, closedRes] = await Promise.all([
             conversationGateway.listConversations(
               {
                 departmentId: options.departmentId,
@@ -137,27 +178,11 @@ export function useOperationalInbox(options: InboxOptions = {}) {
               },
               { signal: controller.signal },
             ),
-            conversationGateway.listConversations(
-              {
-                departmentId: options.departmentId,
-                userId: options.agentId,
-                status: "resolved",
-                limit: resolvedLimit,
-                offset: 0,
-              },
-              { signal: controller.signal },
-            ),
-            conversationGateway.listConversations(
-              {
-                departmentId: options.departmentId,
-                userId: options.agentId,
-                status: "closed",
-                limit: closedLimit,
-                offset: 0,
-              },
-              { signal: controller.signal },
-            ),
+            listPaged("resolved", resolvedLimit),
+            listPaged("closed", closedLimit),
           ]);
+          const resolvedList = resolvedRes.items;
+          const closedList = closedRes.items;
 
           if (seq !== reloadSeqRef.current || controller.signal.aborted) return;
 
@@ -186,8 +211,8 @@ export function useOperationalInbox(options: InboxOptions = {}) {
           hasMoreByStatusRef.current = {
             open: openList.length >= 300,
             pending: pendingList.length >= 200,
-            resolved: resolvedList.length >= resolvedLimit,
-            closed: closedList.length >= closedLimit,
+            resolved: resolvedRes.hasMore,
+            closed: closedRes.hasMore,
           };
           setHasMore(Object.values(hasMoreByStatusRef.current).some(Boolean));
         } else {

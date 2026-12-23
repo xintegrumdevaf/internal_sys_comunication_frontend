@@ -403,6 +403,7 @@ export function OperationalInbox({
   const {
     session: _session,
     conversations,
+    statusCounts,
     selected: hookSelected,
     selectedId,
     setSelectedId: rawSetSelectedId,
@@ -864,7 +865,10 @@ export function OperationalInbox({
     [conversations],
   );
 
-  const openCount = openConversations.length;
+  const openCount = useMemo(() => {
+    const loaded = openConversations.length;
+    return statusCounts?.open != null ? Math.max(loaded, statusCounts.open) : loaded;
+  }, [openConversations.length, statusCounts?.open]);
 
   const isConversationHumanUnassigned = useCallback((c: ConversationDto): boolean => {
     if (c.status !== "open") return false;
@@ -903,20 +907,20 @@ export function OperationalInbox({
     );
   }, []);
 
-  const pendingCount = useMemo(
-    () => conversations.filter(isConversationWaiting).length,
-    [conversations, isConversationWaiting],
-  );
+  const pendingCount = useMemo(() => {
+    const loaded = conversations.filter(isConversationWaiting).length;
+    return statusCounts?.pending != null ? Math.max(loaded, statusCounts.pending) : loaded;
+  }, [conversations, isConversationWaiting, statusCounts?.pending]);
 
-  const resolvedCount = useMemo(
-    () => conversations.filter((c) => c.status === "resolved").length,
-    [conversations],
-  );
+  const resolvedCount = useMemo(() => {
+    const loaded = conversations.filter((c) => c.status === "resolved").length;
+    return statusCounts?.resolved != null ? Math.max(loaded, statusCounts.resolved) : loaded;
+  }, [conversations, statusCounts?.resolved]);
 
-  const closedCount = useMemo(
-    () => conversations.filter((c) => c.status === "closed").length,
-    [conversations],
-  );
+  const closedCount = useMemo(() => {
+    const loaded = conversations.filter((c) => c.status === "closed").length;
+    return statusCounts?.closed != null ? Math.max(loaded, statusCounts.closed) : loaded;
+  }, [conversations, statusCounts?.closed]);
 
   const filteredConversations = useMemo(() => {
     let list: ConversationDto[] = [];
@@ -1589,7 +1593,25 @@ export function OperationalInbox({
                 </div>
               ) : (
                 <h3 className="text-xs font-bold text-muted-foreground whitespace-nowrap">
-                  {`${filteredConversations.length} ${filteredConversations.length === 1 ? "conversación" : "conversaciones"}`}
+                  {(() => {
+                    const loadedCount = filteredConversations.length;
+                    const hasClientOnlyFilter =
+                      Boolean(search.trim()) || slaAlertsOnly || agentFilter === "unassigned";
+                    const totalForTab =
+                      activeTab === "open"
+                        ? openCount
+                        : activeTab === "pending"
+                          ? pendingCount
+                          : activeTab === "resolved"
+                            ? resolvedCount
+                            : activeTab === "closed"
+                              ? closedCount
+                              : loadedCount;
+                    if (!hasClientOnlyFilter && totalForTab > loadedCount) {
+                      return `${loadedCount} de ${totalForTab} conversaciones`;
+                    }
+                    return `${loadedCount} ${loadedCount === 1 ? "conversación" : "conversaciones"}`;
+                  })()}
                 </h3>
               )}
               {!connected && (
