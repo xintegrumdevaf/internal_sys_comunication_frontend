@@ -65,6 +65,7 @@ const moduleIcons: Record<string, LucideIcon> = {
   "/escalaciones": ArrowRightLeft,
   "/asignaciones": Users,
   "/calidad": ShieldCheck,
+  "/asistente": Sparkles,
   "/usuarios": Users,
   "/departamentos": Building2,
   "/flujos": GitBranch,

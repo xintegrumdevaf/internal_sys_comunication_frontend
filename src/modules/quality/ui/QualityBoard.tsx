@@ -13,6 +13,7 @@ import { QualityFiltersBar } from "@/modules/quality/ui/QualityFiltersBar";
 import { QualityRankingTable } from "@/modules/quality/ui/QualityRankingTable";
 import { QualityReviewsTable } from "@/modules/quality/ui/QualityReviewsTable";
 import { QualityScoreEvolutionPanel } from "@/modules/quality/ui/QualityScoreEvolutionPanel";
+import { QualityCopilotPanel } from "@/modules/quality/ui/QualityCopilotPanel";
 import { useSlaConfig } from "@/modules/sla/application/use-sla-config";
 import { SlaSettingsModal } from "@/modules/sla/ui/SlaSettingsModal";
 
@@ -42,7 +43,7 @@ export function QualityBoard({
 }) {
   const { config: slaConfig } = useSlaConfig();
   const [slaModalOpen, setSlaModalOpen] = useState(false);
-  const [activeView, setActiveView] = useState<"reviews" | "evolution">("reviews");
+  const [activeView, setActiveView] = useState<"reviews" | "evolution" | "copilot">("reviews");
   const { data: departments = [] } = useDepartmentsQuery();
   const directory = useDirectoryUsers();
   const {
@@ -233,6 +234,18 @@ export function QualityBoard({
             <TrendingUp className="size-3.5" />
             <span>Evolución de Score</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveView("copilot")}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              activeView === "copilot"
+                ? "bg-primary text-primary-foreground shadow-xs"
+                : "bg-card border border-border text-muted-foreground hover:text-foreground hover:bg-muted/60"
+            }`}
+          >
+            <span>Asistente IA</span>
+          </button>
         </div>
 
         <QualityFiltersBar
@@ -253,7 +266,9 @@ export function QualityBoard({
         />
       </div>
 
-      {activeView === "evolution" ? (
+      {activeView === "copilot" ? (
+        <QualityCopilotPanel />
+      ) : activeView === "evolution" ? (
         <QualityScoreEvolutionPanel
           from={filters.from}
           to={filters.to}

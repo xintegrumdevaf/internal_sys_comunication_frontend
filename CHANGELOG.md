@@ -6,6 +6,9 @@ All notable changes to this project will be documented in this file.
 
 ### Added & Changed
 
+- **Asistente IA Operativo global (`/asistente`) con streaming SSE, Markdown e historial agrupado (`asistente.tsx`, `access-control.ts`, `AppShell.tsx`, `quality-copilot.gateway.ts`, `QualityCopilotPanel.tsx`, `CopilotMarkdown.tsx`, `QualityBoard.tsx`)**:
+  - Promovido a ruta global `/asistente` en el menú lateral para `admin` y `manager`, manteniendo acceso desde la pestaña **Asistente IA** en `/calidad`.
+  - Implementado consumo de stream SSE (`queryStream`) con indicador compacto en 1 línea, botón **Detener** (`AbortController`), proceso ejecutado colapsable, sugerencias rápidas, botones de copiar/`👍`/`👎`, enlaces a `/bandeja?conversationId=<id>`, renderizador Markdown (`CopilotMarkdown`) e historial agrupado por fecha (**Hoy**, **Ayer**, **Anteriores**).
 - **Mejoras visuales en Bandeja, Contactos, Plantillas y Dashboards (`TeamCapacityStrip.tsx`, `ContactsManagementView.tsx`, `MessageTemplatesCatalog.tsx`, `AgentWorkloadMonitor.tsx`, `DepartmentSaturationCard.tsx`, `EscalationsMetrics.tsx`, `escalation.ts`)**:
   - *Bandeja (`TeamCapacityStrip.tsx`)*: barra compacta de hasta 6 asesores con mini barras de carga y popover `+N más` en grilla de 2 columnas.
   - *Contactos (`ContactsManagementView.tsx`, `customer.gateway.ts`)*: dropdowns unificados `<Select>`, barra visual de filtros activos con chips removibles, filtro `Con/Sin WhatsApp` y selector de ordenamiento (`Más recientes`, `Nombre A → Z`, `Nombre Z → A`, `Último mensaje`).
@@ -936,6 +939,9 @@ All notable changes to this project will be documented in this file.
 
 ### Added & Changed
 
+- **Asistente IA Operativo global (`/asistente`) con streaming SSE, Markdown e historial agrupado (`asistente.tsx`, `access-control.ts`, `AppShell.tsx`, `quality-copilot.gateway.ts`, `QualityCopilotPanel.tsx`, `CopilotMarkdown.tsx`, `QualityBoard.tsx`)**:
+  - Promovido a ruta global `/asistente` en el menú lateral para `admin` y `manager`, manteniendo acceso desde la pestaña **Asistente IA** en `/calidad`.
+  - Implementado consumo de stream SSE (`queryStream`) con indicador compacto en 1 línea, botón **Detener** (`AbortController`), proceso ejecutado colapsable, sugerencias rápidas, botones de copiar/`👍`/`👎`, enlaces a `/bandeja?conversationId=<id>`, renderizador Markdown (`CopilotMarkdown`) e historial agrupado por fecha (**Hoy**, **Ayer**, **Anteriores**).
 - **Mejoras visuales en Bandeja, Contactos, Plantillas y Dashboards (`TeamCapacityStrip.tsx`, `ContactsManagementView.tsx`, `MessageTemplatesCatalog.tsx`, `AgentWorkloadMonitor.tsx`, `DepartmentSaturationCard.tsx`, `EscalationsMetrics.tsx`, `escalation.ts`)**:
   - *Bandeja (`TeamCapacityStrip.tsx`)*: barra compacta de hasta 6 asesores con mini barras de carga y popover `+N más` en grilla de 2 columnas.
   - *Contactos (`ContactsManagementView.tsx`, `customer.gateway.ts`)*: dropdowns unificados `<Select>`, barra visual de filtros activos con chips removibles, filtro `Con/Sin WhatsApp` y selector de ordenamiento (`Más recientes`, `Nombre A → Z`, `Nombre Z → A`, `Último mensaje`).

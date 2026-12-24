@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AnalyticsRouteImport } from './routes/analytics'
 import { Route as AsignacionesRouteImport } from './routes/asignaciones'
+import { Route as AsistenteRouteImport } from './routes/asistente'
 import { Route as AuditoriaRouteImport } from './routes/auditoria'
 import { Route as BandejaRouteImport } from './routes/bandeja'
 import { Route as CalidadRouteImport } from './routes/calidad'
@@ -45,6 +46,11 @@ const AnalyticsRoute = AnalyticsRouteImport.update({
 const AsignacionesRoute = AsignacionesRouteImport.update({
   id: '/asignaciones',
   path: '/asignaciones',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AsistenteRoute = AsistenteRouteImport.update({
+  id: '/asistente',
+  path: '/asistente',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuditoriaRoute = AuditoriaRouteImport.update({
@@ -147,6 +153,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/analytics': typeof AnalyticsRoute
   '/asignaciones': typeof AsignacionesRoute
+  '/asistente': typeof AsistenteRoute
   '/auditoria': typeof AuditoriaRoute
   '/bandeja': typeof BandejaRoute
   '/calidad': typeof CalidadRoute
@@ -171,6 +178,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/analytics': typeof AnalyticsRoute
   '/asignaciones': typeof AsignacionesRoute
+  '/asistente': typeof AsistenteRoute
   '/auditoria': typeof AuditoriaRoute
   '/bandeja': typeof BandejaRoute
   '/calidad': typeof CalidadRoute
@@ -196,6 +204,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/analytics': typeof AnalyticsRoute
   '/asignaciones': typeof AsignacionesRoute
+  '/asistente': typeof AsistenteRoute
   '/auditoria': typeof AuditoriaRoute
   '/bandeja': typeof BandejaRoute
   '/calidad': typeof CalidadRoute
@@ -222,6 +231,7 @@ export interface FileRouteTypes {
     | '/'
     | '/analytics'
     | '/asignaciones'
+    | '/asistente'
     | '/auditoria'
     | '/bandeja'
     | '/calidad'
@@ -246,6 +256,7 @@ export interface FileRouteTypes {
     | '/'
     | '/analytics'
     | '/asignaciones'
+    | '/asistente'
     | '/auditoria'
     | '/bandeja'
     | '/calidad'
@@ -270,6 +281,7 @@ export interface FileRouteTypes {
     | '/'
     | '/analytics'
     | '/asignaciones'
+    | '/asistente'
     | '/auditoria'
     | '/bandeja'
     | '/calidad'
@@ -295,6 +307,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AnalyticsRoute: typeof AnalyticsRoute
   AsignacionesRoute: typeof AsignacionesRoute
+  AsistenteRoute: typeof AsistenteRoute
   AuditoriaRoute: typeof AuditoriaRoute
   BandejaRoute: typeof BandejaRoute
   CalidadRoute: typeof CalidadRoute
@@ -337,6 +350,13 @@ declare module '@tanstack/react-router' {
       path: '/asignaciones'
       fullPath: '/asignaciones'
       preLoaderRoute: typeof AsignacionesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/asistente': {
+      id: '/asistente'
+      path: '/asistente'
+      fullPath: '/asistente'
+      preLoaderRoute: typeof AsistenteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/auditoria': {
@@ -479,6 +499,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AnalyticsRoute: AnalyticsRoute,
   AsignacionesRoute: AsignacionesRoute,
+  AsistenteRoute: AsistenteRoute,
   AuditoriaRoute: AuditoriaRoute,
   BandejaRoute: BandejaRoute,
   CalidadRoute: CalidadRoute,
