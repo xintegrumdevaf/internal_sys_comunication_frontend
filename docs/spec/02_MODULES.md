@@ -387,3 +387,15 @@ Las pestañas (`Resueltas`, `Cerradas`, etc.) y el contador de la lista seguían
 
 **Qué no revertir.**
 No volver a calcular `resolvedCount`/`closedCount` ignorando `statusCounts`, ni reintroducir topes fijos (`Math.min(500, ...)`) ni recargas monolíticas de `resolved`/`closed` con `limit > 200` en una sola petición. Registro del cambio: `CHANGELOG.md` `[Unreleased]`.
+
+## 27. Atribución Correcta de Mensajes de Campaña o Sin Agente (`ChatMessageItem.tsx`)
+
+**Qué se cambió (2026-12-24).**
+
+- **`ChatMessageItem.tsx`**: se actualizó el cálculo de `messageAgentName` para mostrar `"Campaña Masiva"` cuando `isAutomatedCampaign` es verdadero y resolver el nombre del asesor únicamente cuando `hasHumanAgent` es verdadero (`agentId` o `agentName` explícito en el mensaje), eliminando el fallback a `assignedAgentName` (mostrando `"Agente"` cuando no hay remitente humano identificado).
+
+**Por qué.**
+El fallback a `assignedAgentName` provocaba que mensajes salientes de campañas masivas o mensajes sin `agentId`/`agentName` heredaran el nombre del último asesor que atendió o cerró un caso en la conversación.
+
+**Qué no revertir.**
+No volver a usar `assignedAgentName` como fallback para `messageAgentName` cuando `!hasHumanAgent` o `isAutomatedCampaign` sea verdadero. Registro del cambio: `CHANGELOG.md` `[Unreleased]`.
