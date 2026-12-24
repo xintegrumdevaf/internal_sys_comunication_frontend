@@ -1,5 +1,7 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import {
+  ChevronLeft,
+  ChevronRight,
   Eye,
   Grid,
   LayoutList,
@@ -11,6 +13,13 @@ import {
   Trash2,
   Wrench,
 } from "lucide-react";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -82,6 +91,11 @@ export function MessageTemplatesCatalog({
     initialViewMode: searchParams?.view,
   });
 
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 10;
+  const totalPages = Math.max(1, Math.ceil(templates.length / PAGE_SIZE));
+  const paginatedTemplates = templates.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
   useEffect(() => {
     const timer = setTimeout(() => {
       onSearchChange?.({
@@ -145,49 +159,87 @@ export function MessageTemplatesCatalog({
           </div>
 
           {/* Filtro Categoría */}
-          <select
-            value={filters.category}
-            onChange={(e) =>
-              setFilters((f) => ({ ...f, category: e.target.value as TemplateCategory | "" }))
-            }
-            className="px-3 py-1.5 text-xs rounded-xl border border-border bg-background font-semibold text-foreground outline-none cursor-pointer"
-          >
-            <option value="">Categoría</option>
-            <option value="MARKETING">Marketing</option>
-            <option value="UTILITY">Utilidad</option>
-            <option value="AUTHENTICATION">Autenticación</option>
-          </select>
-
-          {/* Filtro Conexiones */}
-          <select
-            value={filters.connectionId}
-            onChange={(e) => setFilters((f) => ({ ...f, connectionId: e.target.value }))}
-            className="px-3 py-1.5 text-xs rounded-xl border border-border bg-background font-semibold text-foreground outline-none cursor-pointer"
-          >
-            <option value="">Conexiones</option>
-            {connections.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-
-          {/* Filtro Estado */}
-          <select
-            value={filters.status}
-            onChange={(e) =>
+          <Select
+            value={filters.category || "ALL"}
+            onValueChange={(val) => {
               setFilters((f) => ({
                 ...f,
-                status: e.target.value as MessageTemplate["status"] | "",
-              }))
-            }
-            className="px-3 py-1.5 text-xs rounded-xl border border-border bg-background font-semibold text-foreground outline-none cursor-pointer"
+                category: (val === "ALL" ? "" : val) as TemplateCategory | "",
+              }));
+              setPage(1);
+            }}
           >
-            <option value="">Estado</option>
-            <option value="APPROVED">Aprobado</option>
-            <option value="PENDING">Pendiente</option>
-            <option value="REJECTED">Rechazado</option>
-          </select>
+            <SelectTrigger
+              className={`h-8 w-[145px] rounded-xl text-xs font-semibold ${
+                filters.category
+                  ? "border-primary/60 bg-primary/10 text-primary"
+                  : "border-border bg-background text-foreground"
+              }`}
+            >
+              <SelectValue placeholder="Categoría" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">Categoría</SelectItem>
+              <SelectItem value="MARKETING">Marketing</SelectItem>
+              <SelectItem value="UTILITY">Utilidad</SelectItem>
+              <SelectItem value="AUTHENTICATION">Autenticación</SelectItem>
+            </SelectContent>
+          </Select>
+
+          {/* Filtro Conexiones */}
+          <Select
+            value={filters.connectionId || "ALL"}
+            onValueChange={(val) => {
+              setFilters((f) => ({ ...f, connectionId: val === "ALL" ? "" : val }));
+              setPage(1);
+            }}
+          >
+            <SelectTrigger
+              className={`h-8 w-[165px] rounded-xl text-xs font-semibold ${
+                filters.connectionId
+                  ? "border-primary/60 bg-primary/10 text-primary"
+                  : "border-border bg-background text-foreground"
+              }`}
+            >
+              <SelectValue placeholder="Conexiones" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">Conexiones</SelectItem>
+              {connections.map((c) => (
+                <SelectItem key={c.id} value={c.id}>
+                  {c.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          {/* Filtro Estado */}
+          <Select
+            value={filters.status || "ALL"}
+            onValueChange={(val) => {
+              setFilters((f) => ({
+                ...f,
+                status: (val === "ALL" ? "" : val) as MessageTemplate["status"] | "",
+              }));
+              setPage(1);
+            }}
+          >
+            <SelectTrigger
+              className={`h-8 w-[135px] rounded-xl text-xs font-semibold ${
+                filters.status
+                  ? "border-primary/60 bg-primary/10 text-primary"
+                  : "border-border bg-background text-foreground"
+              }`}
+            >
+              <SelectValue placeholder="Estado" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">Estado</SelectItem>
+              <SelectItem value="APPROVED">Aprobado</SelectItem>
+              <SelectItem value="PENDING">Pendiente</SelectItem>
+              <SelectItem value="REJECTED">Rechazado</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
 
         <div className="flex items-center gap-3">
@@ -278,7 +330,7 @@ export function MessageTemplatesCatalog({
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60">
-                {templates.map((tpl) => {
+                {paginatedTemplates.map((tpl) => {
                   const statusMeta = templateStatusMeta(tpl.status);
                   return (
                     <tr key={tpl.id} className="hover:bg-foreground/[0.02] transition-colors group">
@@ -351,7 +403,7 @@ export function MessageTemplatesCatalog({
       ) : (
         /* Vista de Grid */
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {templates.map((tpl) => {
+          {paginatedTemplates.map((tpl) => {
             const statusMeta = templateStatusMeta(tpl.status);
             return (
               <div
@@ -408,6 +460,37 @@ export function MessageTemplatesCatalog({
               </div>
             );
           })}
+        </div>
+      )}
+
+      {templates.length > 0 && (
+        <div className="flex items-center justify-between px-4 py-2.5 rounded-2xl border border-border bg-card text-xs text-muted-foreground">
+          <span>
+            Mostrando página <strong className="text-foreground">{page}</strong> de{" "}
+            <strong className="text-foreground">{totalPages}</strong> ({templates.length} plantillas
+            en total)
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="p-1.5 rounded-lg border border-border bg-background hover:bg-muted disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              aria-label="Página anterior"
+            >
+              <ChevronLeft className="size-3.5" />
+            </button>
+            <span className="px-2 font-mono font-bold text-foreground">{page}</span>
+            <button
+              type="button"
+              disabled={page >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              className="p-1.5 rounded-lg border border-border bg-background hover:bg-muted disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              aria-label="Página siguiente"
+            >
+              <ChevronRight className="size-3.5" />
+            </button>
+          </div>
         </div>
       )}
 

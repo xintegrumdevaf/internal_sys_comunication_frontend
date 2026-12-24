@@ -97,7 +97,7 @@ export const DepartmentSaturationCard: React.FC<DepartmentSaturationCardProps> =
               className="text-muted-foreground hover:text-foreground text-[11px] hover:underline"
               title="Ver casos activos en atención"
             >
-              {activeHandled} de {totalDeptCapacity} cupos
+              {totalDeptCapacity > 0 ? `Capacidad: ${totalDeptCapacity} cupos` : "Sin cupo"}
             </Link>
           </div>
 
@@ -115,7 +115,15 @@ export const DepartmentSaturationCard: React.FC<DepartmentSaturationCardProps> =
 
       {/* Chips de métricas de negocio con atajos */}
       <div>
-        <div className="pt-3 border-t border-border/60 grid grid-cols-3 gap-1.5 text-center">
+        <div className="pt-3 border-t border-border/60 grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-center">
+          {/* Casos activos */}
+          <div className="p-1.5 rounded-lg bg-background/50 border border-border/40 flex flex-col items-center">
+            <span className="text-[9px] font-bold uppercase text-muted-foreground">Activos</span>
+            <span className="text-xs font-extrabold font-mono text-foreground mt-0.5">
+              {activeHandled}
+            </span>
+          </div>
+
           {/* Asesores */}
           <div className="p-1.5 rounded-lg bg-background/50 border border-border/40 flex flex-col items-center">
             <span className="text-[9px] font-bold uppercase text-muted-foreground flex items-center gap-1">

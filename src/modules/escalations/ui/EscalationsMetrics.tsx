@@ -1,5 +1,9 @@
 import { StatCard } from "@/app/shell/AppShell";
-import { getEscalationSla, type EscalationDto } from "@/modules/escalations/domain/escalation";
+import {
+  formatDurationHuman,
+  getEscalationSla,
+  type EscalationDto,
+} from "@/modules/escalations/domain/escalation";
 
 export type EscalationsMetricsProps = {
   escalations: EscalationDto[];
@@ -7,10 +11,7 @@ export type EscalationsMetricsProps = {
 
 function formatMaxWait(minutes: number): string {
   if (minutes <= 0) return "0 min";
-  if (minutes < 60) return `${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  const remMinutes = minutes % 60;
-  return `${hours}h ${remMinutes}m`;
+  return formatDurationHuman(minutes);
 }
 
 export function EscalationsMetrics({ escalations }: EscalationsMetricsProps) {

@@ -52,6 +52,8 @@ export type ListCustomersParams = {
   search?: string;
   tagId?: string;
   hasTags?: boolean;
+  hasWhatsapp?: boolean;
+  sortBy?: "recent" | "name_asc" | "name_desc" | "last_message";
   startDate?: string;
   endDate?: string;
   page?: number;

@@ -17,6 +17,8 @@ export const customerGateway = {
     if (params?.search) query.search = params.search;
     if (params?.tagId) query.tagId = params.tagId;
     if (params?.hasTags !== undefined) query.hasTags = String(params.hasTags);
+    if (params?.hasWhatsapp !== undefined) query.hasWhatsapp = String(params.hasWhatsapp);
+    if (params?.sortBy) query.sortBy = params.sortBy;
     if (params?.startDate) query.startDate = params.startDate;
     if (params?.endDate) query.endDate = params.endDate;
     if (params?.page) query.page = params.page;

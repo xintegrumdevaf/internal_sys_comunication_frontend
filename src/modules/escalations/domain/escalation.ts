@@ -1,5 +1,17 @@
 import type { CaseSummaryDto } from "@/modules/cases/domain/case";
 
+export function formatDurationHuman(totalMinutes: number): string {
+  const m = Math.max(0, Math.floor(totalMinutes));
+  if (m < 60) return `${m}m`;
+  const days = Math.floor(m / 1440);
+  const hours = Math.floor((m % 1440) / 60);
+  const mins = m % 60;
+  if (days > 0) {
+    return hours > 0 ? `${days}d ${hours}h` : `${days}d`;
+  }
+  return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+}
+
 export type EscalationStatus = "PENDING" | "ASSIGNED" | "RESOLVED";
 export type EscalationPriority = "low" | "normal" | "high" | "urgent";
 
@@ -48,7 +60,7 @@ export function getEscalationSla(createdAt: string): {
   }
   return {
     risk: "breached",
-    label: `${minutes}m (SLA Vencido)`,
+    label: `${formatDurationHuman(minutes)} (SLA Vencido)`,
     minutesWaiting: minutes,
     badgeCls:
       "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30 animate-pulse font-semibold",

@@ -6,6 +6,12 @@ All notable changes to this project will be documented in this file.
 
 ### Added & Changed
 
+- **Mejoras visuales en Bandeja, Contactos, Plantillas y Dashboards (`TeamCapacityStrip.tsx`, `ContactsManagementView.tsx`, `MessageTemplatesCatalog.tsx`, `AgentWorkloadMonitor.tsx`, `DepartmentSaturationCard.tsx`, `EscalationsMetrics.tsx`, `escalation.ts`)**:
+  - *Bandeja (`TeamCapacityStrip.tsx`)*: barra compacta de hasta 6 asesores con mini barras de carga y popover `+N más` en grilla de 2 columnas.
+  - *Contactos (`ContactsManagementView.tsx`, `customer.gateway.ts`)*: dropdowns unificados `<Select>`, barra visual de filtros activos con chips removibles, filtro `Con/Sin WhatsApp` y selector de ordenamiento (`Más recientes`, `Nombre A → Z`, `Nombre Z → A`, `Último mensaje`).
+  - *Plantillas (`MessageTemplatesCatalog.tsx`)*: filtros `<Select>` del design system y paginación de 10 plantillas por página.
+  - *Dashboards y Triaje (`AgentWorkloadMonitor.tsx`, `DepartmentSaturationCard.tsx`, `EscalationsMetrics.tsx`, `escalation.ts`)*: renombrado `Disponibles` a `Sin carga`; agregado bloque `Activos` responsivo (`grid-cols-2 sm:grid-cols-4`) sin redundancia; formateo de duraciones largas en días/horas/minutos (`formatDurationHuman`).
+
 - **Evitar atribución errónea de mensajes de campaña o sin agente al último asesor (`ChatMessageItem.tsx`)**:
   - Actualizado el cálculo de `messageAgentName` en `ChatMessageItem.tsx` para mostrar `"Campaña Masiva"` cuando `isAutomatedCampaign` es verdadero y resolver el nombre del asesor únicamente cuando `hasHumanAgent` es verdadero (`agentId` o `agentName` explícito en el mensaje), eliminando el fallback a `assignedAgentName` que atribuía mensajes de campañas o sin remitente al último agente que cerró un caso en la conversación.
 
@@ -929,6 +935,12 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added & Changed
+
+- **Mejoras visuales en Bandeja, Contactos, Plantillas y Dashboards (`TeamCapacityStrip.tsx`, `ContactsManagementView.tsx`, `MessageTemplatesCatalog.tsx`, `AgentWorkloadMonitor.tsx`, `DepartmentSaturationCard.tsx`, `EscalationsMetrics.tsx`, `escalation.ts`)**:
+  - *Bandeja (`TeamCapacityStrip.tsx`)*: barra compacta de hasta 6 asesores con mini barras de carga y popover `+N más` en grilla de 2 columnas.
+  - *Contactos (`ContactsManagementView.tsx`, `customer.gateway.ts`)*: dropdowns unificados `<Select>`, barra visual de filtros activos con chips removibles, filtro `Con/Sin WhatsApp` y selector de ordenamiento (`Más recientes`, `Nombre A → Z`, `Nombre Z → A`, `Último mensaje`).
+  - *Plantillas (`MessageTemplatesCatalog.tsx`)*: filtros `<Select>` del design system y paginación de 10 plantillas por página.
+  - *Dashboards y Triaje (`AgentWorkloadMonitor.tsx`, `DepartmentSaturationCard.tsx`, `EscalationsMetrics.tsx`, `escalation.ts`)*: renombrado `Disponibles` a `Sin carga`; agregado bloque `Activos` responsivo (`grid-cols-2 sm:grid-cols-4`) sin redundancia; formateo de duraciones largas en días/horas/minutos (`formatDurationHuman`).
 
 - **Evitar atribución errónea de mensajes de campaña o sin agente al último asesor (`ChatMessageItem.tsx`)**:
   - Actualizado el cálculo de `messageAgentName` en `ChatMessageItem.tsx` para mostrar `"Campaña Masiva"` cuando `isAutomatedCampaign` es verdadero y resolver el nombre del asesor únicamente cuando `hasHumanAgent` es verdadero (`agentId` o `agentName` explícito en el mensaje), eliminando el fallback a `assignedAgentName` que atribuía mensajes de campañas o sin remitente al último agente que cerró un caso en la conversación.

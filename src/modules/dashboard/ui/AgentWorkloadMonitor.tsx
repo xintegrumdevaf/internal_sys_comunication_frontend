@@ -257,7 +257,7 @@ export function AgentWorkloadMonitor({
                 : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20"
             }`}
           >
-            <span>Disponibles ({availableCount})</span>
+            <span>Sin carga ({availableCount})</span>
           </button>
         </div>
 

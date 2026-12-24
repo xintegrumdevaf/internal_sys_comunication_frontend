@@ -1,4 +1,11 @@
 import { useState, useEffect, useCallback } from "react";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useNavigate } from "@tanstack/react-router";
 import {
   Users,
@@ -66,6 +73,10 @@ export function ContactsManagementView({
   const [debouncedSearch, setDebouncedSearch] = useState(searchParams?.search ?? "");
   const [tagFilter, setTagFilter] = useState<string>(searchParams?.tagFilter ?? "ALL");
   const [tagIdFilter, setTagIdFilter] = useState<string>(searchParams?.tagId ?? "ALL");
+  const [whatsappFilter, setWhatsappFilter] = useState<"ALL" | "WITH_WA" | "NO_WA">("ALL");
+  const [sortBy, setSortBy] = useState<"recent" | "name_asc" | "name_desc" | "last_message">(
+    "recent",
+  );
   const [viewMode, setViewMode] = useState<"list" | "grid">(searchParams?.view ?? "list");
   const [dateFilter, setDateFilter] = useState<string>(searchParams?.date ?? "");
 
@@ -113,9 +124,14 @@ export function ContactsManagementView({
         tagFilter === "WITH_TAGS" ? true : tagFilter === "NO_TAGS" ? false : undefined;
       const tagIdParam = tagIdFilter !== "ALL" ? tagIdFilter : undefined;
 
+      const hasWhatsappParam =
+        whatsappFilter === "WITH_WA" ? true : whatsappFilter === "NO_WA" ? false : undefined;
+
       const res = await customerGateway.list({
         search: debouncedSearch || undefined,
         hasTags: hasTagsParam,
+        hasWhatsapp: hasWhatsappParam,
+        sortBy,
         tagId: tagIdParam,
         startDate: dateFilter || undefined,
         page,
@@ -268,35 +284,98 @@ export function ContactsManagementView({
 
         <div className="flex flex-wrap items-center gap-2">
           {/* Filtro: Estado de etiquetas */}
-          <select
+          <Select
             value={tagFilter}
-            onChange={(e) => {
-              setTagFilter(e.target.value);
+            onValueChange={(val) => {
+              setTagFilter(val);
               setPage(1);
             }}
-            className="text-xs px-2.5 py-1.5 rounded-xl border border-border bg-background text-foreground outline-hidden focus:border-primary cursor-pointer font-medium"
           >
-            <option value="ALL">Todos los contactos</option>
-            <option value="WITH_TAGS">Con etiquetas</option>
-            <option value="NO_TAGS">Sin etiquetas</option>
-          </select>
+            <SelectTrigger
+              className={`h-8 w-[165px] rounded-xl text-xs font-medium ${
+                tagFilter !== "ALL"
+                  ? "border-primary/60 bg-primary/10 text-primary"
+                  : "border-border bg-background text-foreground"
+              }`}
+            >
+              <SelectValue placeholder="Todos los contactos" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">Todos los contactos</SelectItem>
+              <SelectItem value="WITH_TAGS">Con etiquetas</SelectItem>
+              <SelectItem value="NO_TAGS">Sin etiquetas</SelectItem>
+            </SelectContent>
+          </Select>
 
           {/* Filtro: Catálogo de etiquetas */}
-          <select
+          <Select
             value={tagIdFilter}
-            onChange={(e) => {
-              setTagIdFilter(e.target.value);
+            onValueChange={(val) => {
+              setTagIdFilter(val);
               setPage(1);
             }}
-            className="text-xs px-2.5 py-1.5 rounded-xl border border-border bg-background text-foreground outline-hidden focus:border-primary cursor-pointer font-medium"
           >
-            <option value="ALL">Todas las etiquetas</option>
-            {availableTags.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger
+              className={`h-8 w-[175px] rounded-xl text-xs font-medium ${
+                tagIdFilter !== "ALL"
+                  ? "border-primary/60 bg-primary/10 text-primary"
+                  : "border-border bg-background text-foreground"
+              }`}
+            >
+              <SelectValue placeholder="Todas las etiquetas" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">Todas las etiquetas</SelectItem>
+              {availableTags.map((t) => (
+                <SelectItem key={t.id} value={t.id}>
+                  {t.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          {/* Filtro: WhatsApp */}
+          <Select
+            value={whatsappFilter}
+            onValueChange={(val: "ALL" | "WITH_WA" | "NO_WA") => {
+              setWhatsappFilter(val);
+              setPage(1);
+            }}
+          >
+            <SelectTrigger
+              className={`h-8 w-[145px] rounded-xl text-xs font-medium ${
+                whatsappFilter !== "ALL"
+                  ? "border-primary/60 bg-primary/10 text-primary"
+                  : "border-border bg-background text-foreground"
+              }`}
+            >
+              <SelectValue placeholder="WhatsApp" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">Todos (WhatsApp)</SelectItem>
+              <SelectItem value="WITH_WA">Con WhatsApp</SelectItem>
+              <SelectItem value="NO_WA">Sin WhatsApp</SelectItem>
+            </SelectContent>
+          </Select>
+
+          {/* Ordenamiento */}
+          <Select
+            value={sortBy}
+            onValueChange={(val: "recent" | "name_asc" | "name_desc" | "last_message") => {
+              setSortBy(val);
+              setPage(1);
+            }}
+          >
+            <SelectTrigger className="h-8 w-[160px] rounded-xl text-xs font-medium border-border bg-background text-foreground">
+              <SelectValue placeholder="Ordenar por" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="recent">Más recientes</SelectItem>
+              <SelectItem value="name_asc">Nombre (A → Z)</SelectItem>
+              <SelectItem value="name_desc">Nombre (Z → A)</SelectItem>
+              <SelectItem value="last_message">Último mensaje</SelectItem>
+            </SelectContent>
+          </Select>
 
           {/* Filtro: Fecha de creación */}
           <div className="relative">
@@ -307,7 +386,11 @@ export function ContactsManagementView({
                 setDateFilter(e.target.value);
                 setPage(1);
               }}
-              className="text-xs px-2.5 py-1.5 rounded-xl border border-border bg-background text-foreground outline-hidden focus:border-primary cursor-pointer font-medium"
+              className={`text-xs px-2.5 py-1.5 rounded-xl border outline-hidden focus:border-primary cursor-pointer font-medium ${
+                dateFilter
+                  ? "border-primary/60 bg-primary/10 text-primary"
+                  : "border-border bg-background text-foreground"
+              }`}
               title="Filtrar por fecha de creación"
             />
           </div>
@@ -351,6 +434,83 @@ export function ContactsManagementView({
           </button>
         </div>
       </div>
+
+      {/* Indicador visual de filtros activos */}
+      {(tagFilter !== "ALL" ||
+        tagIdFilter !== "ALL" ||
+        whatsappFilter !== "ALL" ||
+        Boolean(dateFilter)) && (
+        <div className="flex flex-wrap items-center gap-2 px-3 py-2 rounded-xl border border-primary/30 bg-primary/5 text-xs">
+          <span className="font-semibold text-primary">Filtros activos:</span>
+          {whatsappFilter !== "ALL" && (
+            <button
+              type="button"
+              onClick={() => {
+                setWhatsappFilter("ALL");
+                setPage(1);
+              }}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary/15 text-primary font-medium hover:bg-primary/25 transition-colors cursor-pointer"
+            >
+              <span>{whatsappFilter === "WITH_WA" ? "Con WhatsApp" : "Sin WhatsApp"}</span>
+              <X className="size-3" />
+            </button>
+          )}
+          {tagFilter !== "ALL" && (
+            <button
+              type="button"
+              onClick={() => {
+                setTagFilter("ALL");
+                setPage(1);
+              }}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary/15 text-primary font-medium hover:bg-primary/25 transition-colors cursor-pointer"
+            >
+              <span>{tagFilter === "WITH_TAGS" ? "Con etiquetas" : "Sin etiquetas"}</span>
+              <X className="size-3" />
+            </button>
+          )}
+          {tagIdFilter !== "ALL" && (
+            <button
+              type="button"
+              onClick={() => {
+                setTagIdFilter("ALL");
+                setPage(1);
+              }}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary/15 text-primary font-medium hover:bg-primary/25 transition-colors cursor-pointer"
+            >
+              <span>
+                Etiqueta: {availableTags.find((t) => t.id === tagIdFilter)?.name ?? tagIdFilter}
+              </span>
+              <X className="size-3" />
+            </button>
+          )}
+          {dateFilter && (
+            <button
+              type="button"
+              onClick={() => {
+                setDateFilter("");
+                setPage(1);
+              }}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary/15 text-primary font-medium hover:bg-primary/25 transition-colors cursor-pointer"
+            >
+              <span>Fecha: {dateFilter}</span>
+              <X className="size-3" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setTagFilter("ALL");
+              setTagIdFilter("ALL");
+              setWhatsappFilter("ALL");
+              setDateFilter("");
+              setPage(1);
+            }}
+            className="ml-auto text-[11px] font-semibold text-muted-foreground hover:text-foreground underline cursor-pointer"
+          >
+            Limpiar filtros
+          </button>
+        </div>
+      )}
 
       {/* Contenido Principal: Tabla o Cuadrícula abarcando 100% del ancho */}
       {viewMode === "list" ? (
