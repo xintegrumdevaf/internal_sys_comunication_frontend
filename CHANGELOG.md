@@ -6,6 +6,9 @@ All notable changes to this project will be documented in this file.
 
 ### Added & Changed
 
+- **Evitar atribución errónea de mensajes de campaña o sin agente al último asesor (`ChatMessageItem.tsx`)**:
+  - Actualizado el cálculo de `messageAgentName` en `ChatMessageItem.tsx` para mostrar `"Campaña Masiva"` cuando `isAutomatedCampaign` es verdadero y resolver el nombre del asesor únicamente cuando `hasHumanAgent` es verdadero (`agentId` o `agentName` explícito en el mensaje), eliminando el fallback a `assignedAgentName` que atribuía mensajes de campañas o sin remitente al último agente que cerró un caso en la conversación.
+
 - **Contadores reales de bandeja y recarga paginada sin truncamiento a 500 (`OperationalInbox.tsx`, `use-operational-inbox.ts`)**:
   - Conectado `statusCounts` (`/api/conversations/counts`) desde `useOperationalInbox` a `openCount`, `pendingCount`, `resolvedCount` y `closedCount` en `OperationalInbox.tsx`, y actualizado el encabezado de la lista para mostrar `X de Y conversaciones` cuando existen más conversaciones en el servidor que las cargadas en memoria.
   - Actualizada la recarga (`reload`) en `use-operational-inbox.ts` (`listPaged`) para consultar `resolved` y `closed` en bloques de hasta `200` (`offset: 0, 200, 400...`) cuando el rango cargado supera `200`, evitando truncamientos por límites máximos por petición en el backend y preservando el scroll infinito más allá de 500 chats.
@@ -926,6 +929,9 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added & Changed
+
+- **Evitar atribución errónea de mensajes de campaña o sin agente al último asesor (`ChatMessageItem.tsx`)**:
+  - Actualizado el cálculo de `messageAgentName` en `ChatMessageItem.tsx` para mostrar `"Campaña Masiva"` cuando `isAutomatedCampaign` es verdadero y resolver el nombre del asesor únicamente cuando `hasHumanAgent` es verdadero (`agentId` o `agentName` explícito en el mensaje), eliminando el fallback a `assignedAgentName` que atribuía mensajes de campañas o sin remitente al último agente que cerró un caso en la conversación.
 
 - **Contadores reales de bandeja y recarga paginada sin truncamiento a 500 (`OperationalInbox.tsx`, `use-operational-inbox.ts`)**:
   - Conectado `statusCounts` (`/api/conversations/counts`) desde `useOperationalInbox` a `openCount`, `pendingCount`, `resolvedCount` y `closedCount` en `OperationalInbox.tsx`, y actualizado el encabezado de la lista para mostrar `X de Y conversaciones` cuando existen más conversaciones en el servidor que las cargadas en memoria.

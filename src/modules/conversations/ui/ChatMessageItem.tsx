@@ -112,13 +112,15 @@ export function ChatMessageItem({
   const isAutomatedCampaign =
     !fromCustomer && !hasHumanAgent && (isTemplate || Boolean(m.body?.startsWith("[Campaña]")));
 
-  const messageAgentName =
-    m.agentName ||
-    (m.agentId ? directory.find((a) => a.id === m.agentId)?.name : null) ||
-    (m.agentId && session && m.agentId === session.id ? session.name || "Tú" : null) ||
-    (isAssignedToMe && m.agentId ? "Tú" : null) ||
-    assignedAgentName ||
-    "Agente";
+  const messageAgentName = isAutomatedCampaign
+    ? "Campaña Masiva"
+    : hasHumanAgent
+      ? m.agentName ||
+        (m.agentId ? directory.find((a) => a.id === m.agentId)?.name : null) ||
+        (m.agentId && session && m.agentId === session.id ? session.name || "Tú" : null) ||
+        (isAssignedToMe && m.agentId ? "Tú" : null) ||
+        "Agente"
+      : "Agente";
 
   const isSticker = m.type === "sticker" || (m.body === "[sticker]" && !m.caption?.trim());
 
