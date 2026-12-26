@@ -60,143 +60,14 @@ import { toast } from "sonner";
 
 const DEFAULT_GEMINI_MODELS: ListAiModelsResult = {
   provider: "gemini",
-  inferenceModels: [
-    {
-      id: "gemini-2.5-flash",
-      name: "Gemini 2.5 Flash",
-      provider: "gemini",
-      type: "inference",
-      tier: "balanced",
-      tierLabel: "Recomendado (Rápido y Óptimo)",
-      recommended: true,
-      costTier: 2,
-    },
-    {
-      id: "gemini-2.0-flash",
-      name: "Gemini 2.0 Flash",
-      provider: "gemini",
-      type: "inference",
-      tier: "balanced",
-      tierLabel: "Rápido y Económico",
-      costTier: 2,
-    },
-    {
-      id: "gemini-2.0-flash-lite",
-      name: "Gemini 2.0 Flash Lite",
-      provider: "gemini",
-      type: "inference",
-      tier: "economy",
-      tierLabel: "Ultra Económico (Más Barato)",
-      costTier: 1,
-    },
-    {
-      id: "gemini-1.5-flash",
-      name: "Gemini 1.5 Flash",
-      provider: "gemini",
-      type: "inference",
-      tier: "economy",
-      tierLabel: "Económico (Generación anterior)",
-      costTier: 1,
-    },
-    {
-      id: "gemini-2.5-pro",
-      name: "Gemini 2.5 Pro",
-      provider: "gemini",
-      type: "inference",
-      tier: "performance",
-      tierLabel: "Más Potente (Máximo Razonamiento)",
-      costTier: 3,
-    },
-    {
-      id: "gemini-1.5-pro",
-      name: "Gemini 1.5 Pro",
-      provider: "gemini",
-      type: "inference",
-      tier: "performance",
-      tierLabel: "Alta Capacidad Analítica",
-      costTier: 3,
-    },
-  ],
-  embeddingModels: [
-    {
-      id: "text-embedding-004",
-      name: "Text Embedding 004",
-      provider: "gemini",
-      type: "embedding",
-      tier: "balanced",
-      tierLabel: "Estándar Google (768 dims, Recomendado)",
-      recommended: true,
-      costTier: 1,
-      defaultDimension: 768,
-    },
-    {
-      id: "gemini-embedding-2",
-      name: "Gemini Embedding 2",
-      provider: "gemini",
-      type: "embedding",
-      tier: "specialized",
-      tierLabel: "Compatibilidad (768 dims)",
-      costTier: 1,
-      defaultDimension: 768,
-    },
-    {
-      id: "gemini-embedding-exp",
-      name: "Gemini Embedding Exp",
-      provider: "gemini",
-      type: "embedding",
-      tier: "specialized",
-      tierLabel: "Experimental (768 dims)",
-      costTier: 1,
-      defaultDimension: 768,
-    },
-  ],
+  inferenceModels: [],
+  embeddingModels: [],
 };
 
 const DEFAULT_OLLAMA_MODELS: ListAiModelsResult = {
   provider: "ollama",
-  inferenceModels: [
-    {
-      id: "qwen3.5:9b",
-      name: "qwen3.5:9b",
-      provider: "ollama",
-      type: "inference",
-      tier: "balanced",
-      tierLabel: "Equilibrado (9.7B)",
-      recommended: true,
-      costTier: 2,
-    },
-    {
-      id: "gemma4:e4b",
-      name: "gemma4:e4b",
-      provider: "ollama",
-      type: "inference",
-      tier: "balanced",
-      tierLabel: "Equilibrado (7.5B)",
-      costTier: 2,
-    },
-    {
-      id: "qwen3-vl:8b",
-      name: "qwen3-vl:8b",
-      provider: "ollama",
-      type: "inference",
-      tier: "balanced",
-      tierLabel: "Equilibrado (8.8B)",
-      costTier: 2,
-    },
-  ],
-  embeddingModels: [
-    {
-      id: "qwen3-embedding:4b",
-      name: "qwen3-embedding:4b",
-      provider: "ollama",
-      type: "embedding",
-      tier: "balanced",
-      tierLabel: "Embeddings Local (2560 dims)",
-      recommended: true,
-      costTier: 1,
-      defaultDimension: 2560,
-    },
-  ],
+  inferenceModels: [],
+  embeddingModels: [],
 };
 
 export type SettingsTab = "channels" | "ai" | "network" | "coverage" | "telegram" | "session";
@@ -404,6 +275,23 @@ export function SettingsView({ activeTab, onTabChange }: SettingsViewProps = {})
     }
   };
 
+  const [gatewayModels, setGatewayModels] = useState<Record<string, ListAiModelsResult>>({});
+
+  useEffect(() => {
+    setAiTestResult(null);
+  }, [ai.provider]);
+
+  const clearActiveProviderModels = () => {
+    if (ai.provider === "gemini") setGeminiModels(DEFAULT_GEMINI_MODELS);
+    else if (ai.provider === "ollama") setOllamaModels(DEFAULT_OLLAMA_MODELS);
+    else {
+      setGatewayModels((prev) => ({
+        ...prev,
+        [ai.provider]: { provider: ai.provider, inferenceModels: [], embeddingModels: [] },
+      }));
+    }
+  };
+
   const handleFetchAiModels = async () => {
     setFetchingModels(true);
     try {
@@ -414,17 +302,42 @@ export function SettingsView({ activeTab, onTabChange }: SettingsViewProps = {})
         });
         setGeminiModels(res);
         toast.success(
-          `Modelos de Gemini actualizados: ${res.inferenceModels.length} de inferencia y ${res.embeddingModels.length} de embeddings.`,
+          `Modelos reales de Gemini: ${res.inferenceModels.length} de inferencia y ${res.embeddingModels.length} de embeddings.`,
         );
-      } else {
+      } else if (ai.provider === "ollama") {
         const res = await settingsApi.listAiModels({
           provider: "ollama",
           baseUrl: ai.ollamaBaseUrl,
         });
         setOllamaModels(res);
-        toast.success(`Modelos de Ollama detectados: ${res.inferenceModels.length} instalados.`);
+        toast.success(
+          `Modelos reales de Ollama detectados: ${res.inferenceModels.length} instalados.`,
+        );
+      } else {
+        const apiKey =
+          ai.provider === "openai"
+            ? ai.openaiApiKey
+            : ai.provider === "anthropic"
+              ? ai.anthropicApiKey
+              : ai.provider === "openrouter"
+                ? ai.openrouterApiKey
+                : ai.provider === "groq"
+                  ? ai.groqApiKey
+                  : ai.provider === "deepseek"
+                    ? ai.deepseekApiKey
+                    : ai.localOpenaiApiKey;
+        const res = await settingsApi.listAiModels({
+          provider: ai.provider,
+          apiKey,
+          baseUrl: ai.provider === "local_openai" ? ai.localOpenaiBaseUrl : undefined,
+        });
+        setGatewayModels((prev) => ({ ...prev, [ai.provider]: res }));
+        toast.success(
+          `Modelos reales de ${ai.provider}: ${res.inferenceModels.length} de inferencia y ${res.embeddingModels.length} de embeddings.`,
+        );
       }
     } catch (err) {
+      clearActiveProviderModels();
       toast.error(err instanceof Error ? err.message : "Error al consultar modelos compatibles");
     } finally {
       setFetchingModels(false);
@@ -443,11 +356,13 @@ export function SettingsView({ activeTab, onTabChange }: SettingsViewProps = {})
         } else {
           toast.success(res.message);
         }
-      } else {
-        toast.error(res.message);
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Fallo la prueba de IA");
+      setAiTestResult({
+        ok: false,
+        latencyMs: 0,
+        message: err instanceof Error ? err.message : "Fallo la prueba de IA",
+      });
     } finally {
       setTestingAi(false);
     }
@@ -615,6 +530,7 @@ export function SettingsView({ activeTab, onTabChange }: SettingsViewProps = {})
             aiTestResult={aiTestResult}
             geminiModels={geminiModels}
             ollamaModels={ollamaModels}
+            gatewayModels={gatewayModels}
             handleFetchAiModels={handleFetchAiModels}
             fetchingModels={fetchingModels}
           />

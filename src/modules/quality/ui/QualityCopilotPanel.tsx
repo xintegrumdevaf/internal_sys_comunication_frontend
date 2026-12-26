@@ -39,6 +39,8 @@ export type QualityCopilotPanelProps = {
   fullHeight?: boolean;
 };
 
+const COPILOT_SESSION_STORAGE_KEY = "goticket_copilot_active_session_id";
+
 export function QualityCopilotPanel({ fullHeight = false }: QualityCopilotPanelProps) {
   const [sessions, setSessions] = useState<QualityCopilotSession[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | undefined>(undefined);
@@ -55,21 +57,33 @@ export function QualityCopilotPanel({ fullHeight = false }: QualityCopilotPanelP
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, liveSteps, loading]);
 
-  const loadSessions = async () => {
+  const loadSessions = async (restoreLast = false) => {
     try {
       const list = await qualityCopilotGateway.listSessions();
       setSessions(list);
+      if (restoreLast) {
+        const savedId =
+          typeof window !== "undefined"
+            ? sessionStorage.getItem(COPILOT_SESSION_STORAGE_KEY)
+            : null;
+        if (savedId && list.some((s) => s.id === savedId)) {
+          await handleSelectSession(savedId);
+        }
+      }
     } catch {
       // Silencioso en carga inicial
     }
   };
 
   useEffect(() => {
-    void loadSessions();
+    void loadSessions(true);
   }, []);
 
   const handleSelectSession = async (id: string) => {
     setActiveSessionId(id);
+    if (typeof window !== "undefined") {
+      sessionStorage.setItem(COPILOT_SESSION_STORAGE_KEY, id);
+    }
     try {
       const detail = await qualityCopilotGateway.getSession(id);
       setMessages(detail.messages);
@@ -81,6 +95,9 @@ export function QualityCopilotPanel({ fullHeight = false }: QualityCopilotPanelP
   const handleNewSession = () => {
     abortRef.current?.abort();
     setActiveSessionId(undefined);
+    if (typeof window !== "undefined") {
+      sessionStorage.removeItem(COPILOT_SESSION_STORAGE_KEY);
+    }
     setMessages([]);
     setLiveSteps([]);
   };

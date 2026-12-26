@@ -139,7 +139,11 @@ export function AgentCapacityMeter({
             </span>
           </div>
         </TooltipTrigger>
-        <TooltipContent side="bottom" align="end" className="max-w-xs p-2.5 text-xs space-y-1.5">
+        <TooltipContent
+          side="bottom"
+          align="end"
+          className="max-w-xs p-3 text-xs space-y-1.5 bg-popover text-popover-foreground border border-border shadow-lg"
+        >
           <div className="flex items-center justify-between gap-2">
             <span className="font-bold text-foreground">
               {fullLabel}

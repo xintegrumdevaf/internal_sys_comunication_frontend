@@ -6,6 +6,12 @@ All notable changes to this project will be documented in this file.
 
 ### Added & Changed
 
+- **Rediseño de AI Gateway Console, Canales de Mensajería, Persistencia de Asistente IA y Contraste de Cupo (`AISettingsCard.tsx`, `WhatsAppChannelsCard.tsx`, `SettingsView.tsx`, `settings.types.ts`, `QualityCopilotPanel.tsx`, `AgentCapacityMeter.tsx`)**:
+  - *AI Gateway Console (`AISettingsCard.tsx`, `SettingsView.tsx`, `settings.types.ts`)*: soporte completo para `gemini`, `openai`, `anthropic`, `openrouter`, `groq`, `deepseek`, `ollama` y `local_openai`; dropdown personalizado con estado de API key por proveedor, badge de estado de conexión en cabecera, tabla densa de modelos reales con badges de capacidades (`Thinking`, `Visión`, `Audio`, `Ctx`), errores humanizados y eliminación total de catálogos quemados (`DEFAULT_GEMINI_MODELS` / `DEFAULT_OLLAMA_MODELS` vacíos).
+  - *Canales de Mensajería (`WhatsAppChannelsCard.tsx`)*: rediseño compacto en 2 columnas con dropdown personalizado (`Zernio Coexistence` / `Meta Cloud API`), estado de conexión en cabecera, credenciales a la izquierda y Debounce + Resumen Activo a la derecha.
+  - *Persistencia del Asistente IA (`QualityCopilotPanel.tsx`)*: persistida la última sesión activa en `sessionStorage` para retomar la conversación al regresar desde la bandeja.
+  - *Contraste de Cupo (`AgentCapacityMeter.tsx`)*: actualizado `TooltipContent` a `bg-popover text-popover-foreground border border-border shadow-lg` para asegurar legibilidad.
+
 - **Asistente IA Operativo global (`/asistente`) con streaming SSE, Markdown e historial agrupado (`asistente.tsx`, `access-control.ts`, `AppShell.tsx`, `quality-copilot.gateway.ts`, `QualityCopilotPanel.tsx`, `CopilotMarkdown.tsx`, `QualityBoard.tsx`)**:
   - Promovido a ruta global `/asistente` en el menú lateral para `admin` y `manager`, manteniendo acceso desde la pestaña **Asistente IA** en `/calidad`.
   - Implementado consumo de stream SSE (`queryStream`) con indicador compacto en 1 línea, botón **Detener** (`AbortController`), proceso ejecutado colapsable, sugerencias rápidas, botones de copiar/`👍`/`👎`, enlaces a `/bandeja?conversationId=<id>`, renderizador Markdown (`CopilotMarkdown`) e historial agrupado por fecha (**Hoy**, **Ayer**, **Anteriores**).
@@ -938,6 +944,12 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added & Changed
+
+- **Rediseño de AI Gateway Console, Canales de Mensajería, Persistencia de Asistente IA y Contraste de Cupo (`AISettingsCard.tsx`, `WhatsAppChannelsCard.tsx`, `SettingsView.tsx`, `settings.types.ts`, `QualityCopilotPanel.tsx`, `AgentCapacityMeter.tsx`)**:
+  - *AI Gateway Console (`AISettingsCard.tsx`, `SettingsView.tsx`, `settings.types.ts`)*: soporte completo para `gemini`, `openai`, `anthropic`, `openrouter`, `groq`, `deepseek`, `ollama` y `local_openai`; dropdown personalizado con estado de API key por proveedor, badge de estado de conexión en cabecera, tabla densa de modelos reales con badges de capacidades (`Thinking`, `Visión`, `Audio`, `Ctx`), errores humanizados y eliminación total de catálogos quemados (`DEFAULT_GEMINI_MODELS` / `DEFAULT_OLLAMA_MODELS` vacíos).
+  - *Canales de Mensajería (`WhatsAppChannelsCard.tsx`)*: rediseño compacto en 2 columnas con dropdown personalizado (`Zernio Coexistence` / `Meta Cloud API`), estado de conexión en cabecera, credenciales a la izquierda y Debounce + Resumen Activo a la derecha.
+  - *Persistencia del Asistente IA (`QualityCopilotPanel.tsx`)*: persistida la última sesión activa en `sessionStorage` para retomar la conversación al regresar desde la bandeja.
+  - *Contraste de Cupo (`AgentCapacityMeter.tsx`)*: actualizado `TooltipContent` a `bg-popover text-popover-foreground border border-border shadow-lg` para asegurar legibilidad.
 
 - **Asistente IA Operativo global (`/asistente`) con streaming SSE, Markdown e historial agrupado (`asistente.tsx`, `access-control.ts`, `AppShell.tsx`, `quality-copilot.gateway.ts`, `QualityCopilotPanel.tsx`, `CopilotMarkdown.tsx`, `QualityBoard.tsx`)**:
   - Promovido a ruta global `/asistente` en el menú lateral para `admin` y `manager`, manteniendo acceso desde la pestaña **Asistente IA** en `/calidad`.

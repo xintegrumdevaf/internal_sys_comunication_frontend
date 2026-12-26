@@ -1,5 +1,13 @@
 export type ChannelProvider = "meta" | "zernio";
-export type AiProvider = "gemini" | "ollama";
+export type AiProvider =
+  | "gemini"
+  | "ollama"
+  | "openai"
+  | "anthropic"
+  | "openrouter"
+  | "groq"
+  | "deepseek"
+  | "local_openai";
 
 export interface WhatsAppChannelSettings {
   provider: ChannelProvider;
@@ -25,6 +33,23 @@ export interface AiProviderSettings {
   ollamaModel: string;
   ollamaEmbeddingModel: string;
   ollamaEmbeddingDimension: number;
+  openaiApiKey?: string;
+  openaiModel?: string;
+  openaiEmbeddingModel?: string;
+  openaiEmbeddingDimension?: number;
+  anthropicApiKey?: string;
+  anthropicModel?: string;
+  openrouterApiKey?: string;
+  openrouterModel?: string;
+  groqApiKey?: string;
+  groqModel?: string;
+  deepseekApiKey?: string;
+  deepseekModel?: string;
+  localOpenaiBaseUrl?: string;
+  localOpenaiApiKey?: string;
+  localOpenaiModel?: string;
+  localOpenaiEmbeddingModel?: string;
+  localOpenaiEmbeddingDimension?: number;
   aiCallTimeoutMs: number;
   aiQualityTimeoutMs: number;
 }
