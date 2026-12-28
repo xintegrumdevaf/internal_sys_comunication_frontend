@@ -4,7 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { settingsApi } from "@/modules/settings/infrastructure/settings.api";
 import { canAccessPath } from "@/modules/identity/application/access-control";
 import { useSession } from "@/modules/identity/application/use-session";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 /**
  * Indicador global de conectividad del motor de IA en la barra superior,
@@ -72,27 +72,29 @@ export function AiStatusPill() {
   );
 
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        {canConfigure ? (
-          <button
-            type="button"
-            onClick={() => void navigate({ to: "/configuracion", search: { tab: "ai" } })}
-            aria-label={tooltipTitle}
-          >
-            {content}
-          </button>
-        ) : (
-          <div aria-label={tooltipTitle}>{content}</div>
-        )}
-      </TooltipTrigger>
-      <TooltipContent
-        side="bottom"
-        className="bg-popover text-popover-foreground border border-border shadow-md text-xs max-w-xs"
-      >
-        <p className="font-semibold">{label}</p>
-        <p className="text-[11px] text-muted-foreground mt-0.5">{tooltipTitle}</p>
-      </TooltipContent>
-    </Tooltip>
+    <TooltipProvider delayDuration={150}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          {canConfigure ? (
+            <button
+              type="button"
+              onClick={() => void navigate({ to: "/configuracion", search: { tab: "ai" } })}
+              aria-label={tooltipTitle}
+            >
+              {content}
+            </button>
+          ) : (
+            <div aria-label={tooltipTitle}>{content}</div>
+          )}
+        </TooltipTrigger>
+        <TooltipContent
+          side="bottom"
+          className="bg-popover text-popover-foreground border border-border shadow-md text-xs max-w-xs"
+        >
+          <p className="font-semibold">{label}</p>
+          <p className="text-[11px] text-muted-foreground mt-0.5">{tooltipTitle}</p>
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
   );
 }
