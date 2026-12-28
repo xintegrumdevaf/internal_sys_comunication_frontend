@@ -1,4 +1,5 @@
 import { useSession } from "@/modules/identity/application/use-session";
+import { ApiError } from "@/shared/http/http-client";
 import { isSupportManager } from "@/modules/identity/domain/session";
 import { useState, useEffect } from "react";
 import {
@@ -217,15 +218,22 @@ export function SettingsView({ activeTab, onTabChange }: SettingsViewProps = {})
         .then((res) => setOllamaModels(res))
         .catch(() => {});
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Error al cargar configuración del sistema");
+      const isAuthErr = err instanceof ApiError && (err.status === 401 || err.status === 403);
+      if (!isAuthErr) {
+        toast.error(
+          err instanceof Error ? err.message : "Error al cargar configuración del sistema",
+        );
+      }
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
+    if (!session) return;
     void loadData();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session?.id]);
 
   const handleSaveChannels = async () => {
     setSavingChannels(true);
