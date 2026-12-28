@@ -14,7 +14,9 @@ All notable changes to this project will be documented in this file.
 ### Added & Changed
 
 - **Indicador global de conectividad de IA en la cabecera (`AiStatusPill.tsx`, `AppShell.tsx`, `settings.api.ts`)**:
-  - Agregado `AiStatusPill` junto al indicador `En vivo` en la barra superior de `AppShell`, visible para todos los roles (`admin`, `manager`, `agent`), mostrando en tiempo real si la IA está conectada, sin conexión o sin configurar (con tooltip de proveedor, modelo y latencia, y acceso directo a `/configuracion?tab=ai` para perfiles con permiso).
+  - Agregado `AiStatusPill` (con `TooltipProvider`) junto al indicador `En vivo` en la barra superior de `AppShell`, visible para todos los roles (`admin`, `manager`, `agent`), mostrando en tiempo real si la IA está conectada, sin conexión o sin configurar (con tooltip de proveedor, modelo y latencia, y acceso directo a `/configuracion?tab=ai` para perfiles con permiso).
+- **Guardia de sesión en Configuración (`SettingsView.tsx`)**:
+  - Evitada la carga de `SettingsView` antes de resolver `session?.id` y suprimidos toasts duplicados de *"Debes iniciar sesion"* en respuestas `401`/`403`.
 
 - **Filtro por rango de fechas en Bandeja de Conversaciones (`OperationalInbox.tsx`, `use-operational-inbox.ts`, `conversation.gateway.ts`)**:
   - Agregado selector de fechas (`Todas las fechas`, `Hoy`, `Últimos 7 días`, `Últimos 30 días` y `Rango personalizado` Desde/Hasta) conectado a `from`/`to` en `listConversations` y `getConversationCounts` para consultar chats históricos y sus conteos reales por período.
@@ -966,7 +968,9 @@ All notable changes to this project will be documented in this file.
 ### Added & Changed
 
 - **Indicador global de conectividad de IA en la cabecera (`AiStatusPill.tsx`, `AppShell.tsx`, `settings.api.ts`)**:
-  - Agregado `AiStatusPill` junto al indicador `En vivo` en la barra superior de `AppShell`, visible para todos los roles (`admin`, `manager`, `agent`), mostrando en tiempo real si la IA está conectada, sin conexión o sin configurar (con tooltip de proveedor, modelo y latencia, y acceso directo a `/configuracion?tab=ai` para perfiles con permiso).
+  - Agregado `AiStatusPill` (con `TooltipProvider`) junto al indicador `En vivo` en la barra superior de `AppShell`, visible para todos los roles (`admin`, `manager`, `agent`), mostrando en tiempo real si la IA está conectada, sin conexión o sin configurar (con tooltip de proveedor, modelo y latencia, y acceso directo a `/configuracion?tab=ai` para perfiles con permiso).
+- **Guardia de sesión en Configuración (`SettingsView.tsx`)**:
+  - Evitada la carga de `SettingsView` antes de resolver `session?.id` y suprimidos toasts duplicados de *"Debes iniciar sesion"* en respuestas `401`/`403`.
 
 - **Filtro por rango de fechas en Bandeja de Conversaciones (`OperationalInbox.tsx`, `use-operational-inbox.ts`, `conversation.gateway.ts`)**:
   - Agregado selector de fechas (`Todas las fechas`, `Hoy`, `Últimos 7 días`, `Últimos 30 días` y `Rango personalizado` Desde/Hasta) conectado a `from`/`to` en `listConversations` y `getConversationCounts` para consultar chats históricos y sus conteos reales por período.
