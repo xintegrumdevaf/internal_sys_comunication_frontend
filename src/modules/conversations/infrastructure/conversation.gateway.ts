@@ -31,6 +31,8 @@ export function listConversations(
     departmentId?: string;
     userId?: string;
     status?: ConversationStatus;
+    from?: string;
+    to?: string;
     limit?: number;
     offset?: number;
   },
@@ -54,6 +56,8 @@ export function getConversationCounts(
   filter?: {
     departmentId?: string;
     userId?: string;
+    from?: string;
+    to?: string;
   },
   options?: { signal?: AbortSignal; background?: boolean },
 ): Promise<ConversationStatusCounts> {

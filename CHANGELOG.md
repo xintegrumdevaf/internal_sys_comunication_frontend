@@ -6,6 +6,9 @@ All notable changes to this project will be documented in this file.
 
 ### Added & Changed
 
+- **Filtro por rango de fechas en Bandeja de Conversaciones (`OperationalInbox.tsx`, `use-operational-inbox.ts`, `conversation.gateway.ts`)**:
+  - Agregado selector de fechas (`Todas las fechas`, `Hoy`, `Últimos 7 días`, `Últimos 30 días` y `Rango personalizado` Desde/Hasta) conectado a `from`/`to` en `listConversations` y `getConversationCounts` para consultar chats históricos y sus conteos reales por período.
+
 - **Rediseño de AI Gateway Console, Canales de Mensajería, Persistencia de Asistente IA y Contraste de Cupo (`AISettingsCard.tsx`, `WhatsAppChannelsCard.tsx`, `SettingsView.tsx`, `settings.types.ts`, `QualityCopilotPanel.tsx`, `AgentCapacityMeter.tsx`)**:
   - *AI Gateway Console (`AISettingsCard.tsx`, `SettingsView.tsx`, `settings.types.ts`)*: soporte completo para `gemini`, `openai`, `anthropic`, `openrouter`, `groq`, `deepseek`, `ollama` y `local_openai`; dropdown personalizado con estado de API key por proveedor, badge de estado de conexión en cabecera, tabla densa de modelos reales con badges de capacidades (`Thinking`, `Visión`, `Audio`, `Ctx`), errores humanizados y eliminación total de catálogos quemados (`DEFAULT_GEMINI_MODELS` / `DEFAULT_OLLAMA_MODELS` vacíos).
   - *Canales de Mensajería (`WhatsAppChannelsCard.tsx`)*: rediseño compacto en 2 columnas con dropdown personalizado (`Zernio Coexistence` / `Meta Cloud API`), estado de conexión en cabecera, credenciales a la izquierda y Debounce + Resumen Activo a la derecha.
@@ -944,6 +947,9 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added & Changed
+
+- **Filtro por rango de fechas en Bandeja de Conversaciones (`OperationalInbox.tsx`, `use-operational-inbox.ts`, `conversation.gateway.ts`)**:
+  - Agregado selector de fechas (`Todas las fechas`, `Hoy`, `Últimos 7 días`, `Últimos 30 días` y `Rango personalizado` Desde/Hasta) conectado a `from`/`to` en `listConversations` y `getConversationCounts` para consultar chats históricos y sus conteos reales por período.
 
 - **Rediseño de AI Gateway Console, Canales de Mensajería, Persistencia de Asistente IA y Contraste de Cupo (`AISettingsCard.tsx`, `WhatsAppChannelsCard.tsx`, `SettingsView.tsx`, `settings.types.ts`, `QualityCopilotPanel.tsx`, `AgentCapacityMeter.tsx`)**:
   - *AI Gateway Console (`AISettingsCard.tsx`, `SettingsView.tsx`, `settings.types.ts`)*: soporte completo para `gemini`, `openai`, `anthropic`, `openrouter`, `groq`, `deepseek`, `ollama` y `local_openai`; dropdown personalizado con estado de API key por proveedor, badge de estado de conexión en cabecera, tabla densa de modelos reales con badges de capacidades (`Thinking`, `Visión`, `Audio`, `Ctx`), errores humanizados y eliminación total de catálogos quemados (`DEFAULT_GEMINI_MODELS` / `DEFAULT_OLLAMA_MODELS` vacíos).

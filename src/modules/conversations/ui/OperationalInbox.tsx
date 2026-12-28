@@ -400,6 +400,33 @@ export function OperationalInbox({
   const agentIdParam =
     agentFilter === "all" ? undefined : agentFilter === "mine" ? session?.id : agentFilter;
 
+  const [datePreset, setDatePreset] = useState<"all" | "today" | "7d" | "30d" | "custom">("all");
+  const [customFrom, setCustomFrom] = useState("");
+  const [customTo, setCustomTo] = useState("");
+
+  const { dateFromIso, dateToIso } = useMemo(() => {
+    const now = new Date();
+    if (datePreset === "today") {
+      const start = new Date(now);
+      start.setHours(0, 0, 0, 0);
+      return { dateFromIso: start.toISOString(), dateToIso: undefined };
+    }
+    if (datePreset === "7d") {
+      const start = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+      return { dateFromIso: start.toISOString(), dateToIso: undefined };
+    }
+    if (datePreset === "30d") {
+      const start = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+      return { dateFromIso: start.toISOString(), dateToIso: undefined };
+    }
+    if (datePreset === "custom") {
+      const from = customFrom ? new Date(`${customFrom}T00:00:00`).toISOString() : undefined;
+      const to = customTo ? new Date(`${customTo}T23:59:59.999`).toISOString() : undefined;
+      return { dateFromIso: from, dateToIso: to };
+    }
+    return { dateFromIso: undefined, dateToIso: undefined };
+  }, [datePreset, customFrom, customTo]);
+
   const {
     session: _session,
     conversations,
@@ -445,6 +472,8 @@ export function OperationalInbox({
     departmentId: inboxDepartmentId,
     agentId: agentIdParam,
     status: "all",
+    from: dateFromIso,
+    to: dateToIso,
     initialConversationId,
   });
 
@@ -1531,6 +1560,52 @@ export function OperationalInbox({
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+
+            <div className="flex items-center gap-1 shrink-0">
+              <span className="hidden 2xl:inline text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+                Fecha:
+              </span>
+              <Select
+                value={datePreset}
+                onValueChange={(val) =>
+                  setDatePreset(val as "all" | "today" | "7d" | "30d" | "custom")
+                }
+              >
+                <SelectTrigger
+                  aria-label="Filtrar por fecha"
+                  title="Filtrar por rango de fechas"
+                  className="h-8 px-2.5 text-xs min-w-[116px] max-w-[145px] bg-background"
+                >
+                  <SelectValue placeholder="Todas" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todas las fechas</SelectItem>
+                  <SelectItem value="today">Hoy</SelectItem>
+                  <SelectItem value="7d">Últimos 7 días</SelectItem>
+                  <SelectItem value="30d">Últimos 30 días</SelectItem>
+                  <SelectItem value="custom">Rango personalizado</SelectItem>
+                </SelectContent>
+              </Select>
+              {datePreset === "custom" && (
+                <div className="flex items-center gap-1">
+                  <input
+                    type="date"
+                    value={customFrom}
+                    onChange={(e) => setCustomFrom(e.target.value)}
+                    aria-label="Fecha desde"
+                    className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+                  />
+                  <span className="text-[10px] text-muted-foreground">–</span>
+                  <input
+                    type="date"
+                    value={customTo}
+                    onChange={(e) => setCustomTo(e.target.value)}
+                    aria-label="Fecha hasta"
+                    className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+                  />
+                </div>
+              )}
             </div>
 
             <button

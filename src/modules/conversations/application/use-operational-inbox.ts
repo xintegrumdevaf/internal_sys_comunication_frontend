@@ -30,6 +30,9 @@ type InboxOptions = {
   agentId?: string;
   /** Filtra por estado de conversación. Por defecto "open" (las que requieren atención). */
   status?: ConversationStatus | "all";
+  /** Rango de fechas ISO (last_activity_at). */
+  from?: string;
+  to?: string;
   /** Prefiere esta conversación al cargar (deep-link desde menciones internas / notificaciones). */
   initialConversationId?: string | null;
 };
@@ -126,6 +129,8 @@ export function useOperationalInbox(options: InboxOptions = {}) {
                 {
                   departmentId: options.departmentId,
                   userId: options.agentId,
+                  from: options.from,
+                  to: options.to,
                   status,
                   limit: totalLimit,
                   offset: 0,
@@ -142,6 +147,8 @@ export function useOperationalInbox(options: InboxOptions = {}) {
                 {
                   departmentId: options.departmentId,
                   userId: options.agentId,
+                  from: options.from,
+                  to: options.to,
                   status,
                   limit: chunkLimit,
                   offset,
@@ -162,6 +169,8 @@ export function useOperationalInbox(options: InboxOptions = {}) {
               {
                 departmentId: options.departmentId,
                 userId: options.agentId,
+                from: options.from,
+                to: options.to,
                 status: "open",
                 limit: 300,
                 offset: 0,
@@ -172,6 +181,8 @@ export function useOperationalInbox(options: InboxOptions = {}) {
               {
                 departmentId: options.departmentId,
                 userId: options.agentId,
+                from: options.from,
+                to: options.to,
                 status: "pending",
                 limit: 200,
                 offset: 0,
@@ -188,7 +199,12 @@ export function useOperationalInbox(options: InboxOptions = {}) {
 
           void conversationGateway
             .getConversationCounts(
-              { departmentId: options.departmentId, userId: options.agentId },
+              {
+                departmentId: options.departmentId,
+                userId: options.agentId,
+                from: options.from,
+                to: options.to,
+              },
               { signal: controller.signal, background: opts?.silent },
             )
             .then((counts) => {
@@ -221,6 +237,8 @@ export function useOperationalInbox(options: InboxOptions = {}) {
             {
               departmentId: options.departmentId,
               userId: options.agentId,
+              from: options.from,
+              to: options.to,
               status: options.status ?? "open",
               limit: singleLimit,
               offset: 0,
@@ -423,7 +441,14 @@ export function useOperationalInbox(options: InboxOptions = {}) {
       blobUrls.clear();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session?.id, options.departmentId, options.agentId, options.status]);
+  }, [
+    session?.id,
+    options.departmentId,
+    options.agentId,
+    options.status,
+    options.from,
+    options.to,
+  ]);
 
   useEffect(() => {
     if (
@@ -1158,6 +1183,8 @@ export function useOperationalInbox(options: InboxOptions = {}) {
           const more = await conversationGateway.listConversations({
             departmentId: options.departmentId,
             userId: options.agentId,
+            from: options.from,
+            to: options.to,
             status: effectiveStatus,
             limit: PAGE_SIZE,
             offset: existingCount,
@@ -1186,6 +1213,8 @@ export function useOperationalInbox(options: InboxOptions = {}) {
           const more = await conversationGateway.listConversations({
             departmentId: options.departmentId,
             userId: options.agentId,
+            from: options.from,
+            to: options.to,
             status: options.status ?? "open",
             limit: PAGE_SIZE,
             offset: currentLen,
@@ -1204,7 +1233,16 @@ export function useOperationalInbox(options: InboxOptions = {}) {
         setLoadingMore(false);
       }
     },
-    [session?.id, loadingMore, hasMore, options.departmentId, options.agentId, options.status],
+    [
+      session?.id,
+      loadingMore,
+      hasMore,
+      options.departmentId,
+      options.agentId,
+      options.status,
+      options.from,
+      options.to,
+    ],
   );
 
   return {
