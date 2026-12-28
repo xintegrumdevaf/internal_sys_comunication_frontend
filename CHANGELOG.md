@@ -5,6 +5,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Fixed & Improved
+- **Botón directo para reanalizar fallidos en Calidad (`QualityBoard.tsx`, `use-quality-board.ts`, `quality.gateway.ts`)**:
+  - Agregado el botón **Reanalizar fallidos (N)** directamente dentro del banner de alerta de análisis fallidos, conectado a `POST /api/quality/reanalyze-all` con `onlyFailed: true` para reprocesarlos al instante sin afectar los chats ya evaluados.
 - **Calidad: espaciado inferior y guía clara de reanálisis por período (`QualityBoard.tsx`, `QualityFiltersBar.tsx`)**:
   - Agregado `pb-8` al contenedor principal de `QualityBoard` para evitar que la paginación quede pegada al borde inferior.
   - Agregada guía explícita y tooltips en `QualityFiltersBar` detallando qué abarca **Reanalizar período** (rango `Desde`–`Hasta`, filtros de agente/área y estados `ready`, `reviewed` y `failed`) y cómo reintentar análisis fallidos o incompletos (**Reintentar** por fila o **Analizar chats recientes**).
@@ -952,6 +954,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Fixed & Improved
+- **Botón directo para reanalizar fallidos en Calidad (`QualityBoard.tsx`, `use-quality-board.ts`, `quality.gateway.ts`)**:
+  - Agregado el botón **Reanalizar fallidos (N)** directamente dentro del banner de alerta de análisis fallidos, conectado a `POST /api/quality/reanalyze-all` con `onlyFailed: true` para reprocesarlos al instante sin afectar los chats ya evaluados.
 - **Calidad: espaciado inferior y guía clara de reanálisis por período (`QualityBoard.tsx`, `QualityFiltersBar.tsx`)**:
   - Agregado `pb-8` al contenedor principal de `QualityBoard` para evitar que la paginación quede pegada al borde inferior.
   - Agregada guía explícita y tooltips en `QualityFiltersBar` detallando qué abarca **Reanalizar período** (rango `Desde`–`Hasta`, filtros de agente/área y estados `ready`, `reviewed` y `failed`) y cómo reintentar análisis fallidos o incompletos (**Reintentar** por fila o **Analizar chats recientes**).

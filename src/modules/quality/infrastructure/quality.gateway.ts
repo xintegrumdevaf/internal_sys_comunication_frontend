@@ -151,6 +151,7 @@ export async function reanalyzeAllQualityReviews(
     to?: string;
     agentId?: string;
     departmentId?: string;
+    onlyFailed?: boolean;
   } = {},
 ): Promise<{ enqueued: number; pendingTotal: number }> {
   const data = await apiPost<{
@@ -161,6 +162,7 @@ export async function reanalyzeAllQualityReviews(
     to: input.to,
     agentId: input.agentId,
     departmentId: input.departmentId,
+    onlyFailed: input.onlyFailed,
   });
   return {
     enqueued: data?.enqueued ?? 0,

@@ -255,6 +255,36 @@ export function useQualityBoard(opts?: {
     }
   }, [session, batchBusy, analyzingCaseId, filters, reload]);
 
+  /** Reintenta únicamente los análisis fallidos en el período y filtros actuales. */
+  const reanalyzeFailedChats = useCallback(async () => {
+    if (!session || batchBusy || analyzingCaseId) return;
+    setBatchBusy(true);
+    try {
+      const result = await reanalyzeAllQualityReviews({
+        from: toIsoStart(filters.from),
+        to: toIsoEnd(filters.to),
+        departmentId: filters.departmentId || undefined,
+        agentId: filters.agentId || undefined,
+        onlyFailed: true,
+      });
+      setPendingCount(result.pendingTotal);
+      if (result.enqueued === 0) {
+        toast.message("No hay análisis fallidos pendientes de reintento en este período.");
+      } else {
+        toast.success(
+          `Reintento iniciado: ${result.enqueued} análisis fallido(s) encolados para reprocesamiento.`,
+        );
+      }
+      await reload({ silent: true });
+    } catch (e) {
+      toast.error(
+        e instanceof Error ? e.message : "No se pudieron reencolar los análisis fallidos",
+      );
+    } finally {
+      setBatchBusy(false);
+    }
+  }, [session, batchBusy, analyzingCaseId, filters, reload]);
+
   return {
     session,
     filters,
@@ -271,5 +301,6 @@ export function useQualityBoard(opts?: {
     analyzeChat,
     analyzePendingChats,
     reanalyzeAllChats,
+    reanalyzeFailedChats,
   };
 }

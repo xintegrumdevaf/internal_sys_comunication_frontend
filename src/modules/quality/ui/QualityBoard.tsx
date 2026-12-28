@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ShieldCheck, Loader2, TrendingUp } from "lucide-react";
+import { ShieldCheck, Loader2, RefreshCcw, TrendingUp } from "lucide-react";
 import { useDepartmentsQuery, useDirectoryUsers } from "@/modules/identity/application/use-session";
 import {
   highFindingCount,
@@ -62,6 +62,7 @@ export function QualityBoard({
     analyzeChat,
     analyzePendingChats,
     reanalyzeAllChats,
+    reanalyzeFailedChats,
   } = useQualityBoard({
     pausePolling: Boolean(reviewId),
     initialFilterOverrides: searchParams
@@ -188,9 +189,20 @@ export function QualityBoard({
       )}
 
       {failedCount > 0 && pendingCount === 0 && (
-        <div className="p-3.5 sm:p-4 rounded-xl border border-danger/30 bg-danger/5 text-xs text-danger shadow-xs animate-fade-up">
-          {failedCount} análisis fallido(s). Pulsa «Reintentar» en la fila o ejecuta «
-          {analyzeBtnLabel}».
+        <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 sm:p-4 rounded-xl border border-danger/30 bg-danger/5 text-xs text-danger shadow-xs animate-fade-up">
+          <span>
+            {failedCount} análisis fallido(s) en este período. Puedes reintentarlos todos ahora o de
+            forma individual con «Reintentar» en cada fila.
+          </span>
+          <button
+            type="button"
+            disabled={batchBusy || Boolean(analyzingCaseId)}
+            onClick={() => void reanalyzeFailedChats()}
+            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-danger/40 bg-danger/10 hover:bg-danger/20 text-danger font-bold uppercase tracking-wide transition-colors disabled:opacity-50 cursor-pointer shrink-0"
+          >
+            <RefreshCcw className={`size-3.5 ${batchBusy ? "animate-spin" : ""}`} />
+            <span>Reanalizar fallidos ({failedCount})</span>
+          </button>
         </div>
       )}
 
