@@ -13,6 +13,9 @@ All notable changes to this project will be documented in this file.
 
 ### Added & Changed
 
+- **Indicador global de conectividad de IA en la cabecera (`AiStatusPill.tsx`, `AppShell.tsx`, `settings.api.ts`)**:
+  - Agregado `AiStatusPill` junto al indicador `En vivo` en la barra superior de `AppShell`, visible para todos los roles (`admin`, `manager`, `agent`), mostrando en tiempo real si la IA está conectada, sin conexión o sin configurar (con tooltip de proveedor, modelo y latencia, y acceso directo a `/configuracion?tab=ai` para perfiles con permiso).
+
 - **Filtro por rango de fechas en Bandeja de Conversaciones (`OperationalInbox.tsx`, `use-operational-inbox.ts`, `conversation.gateway.ts`)**:
   - Agregado selector de fechas (`Todas las fechas`, `Hoy`, `Últimos 7 días`, `Últimos 30 días` y `Rango personalizado` Desde/Hasta) conectado a `from`/`to` en `listConversations` y `getConversationCounts` para consultar chats históricos y sus conteos reales por período.
 
@@ -961,6 +964,9 @@ All notable changes to this project will be documented in this file.
   - Agregada guía explícita y tooltips en `QualityFiltersBar` detallando qué abarca **Reanalizar período** (rango `Desde`–`Hasta`, filtros de agente/área y estados `ready`, `reviewed` y `failed`) y cómo reintentar análisis fallidos o incompletos (**Reintentar** por fila o **Analizar chats recientes**).
 
 ### Added & Changed
+
+- **Indicador global de conectividad de IA en la cabecera (`AiStatusPill.tsx`, `AppShell.tsx`, `settings.api.ts`)**:
+  - Agregado `AiStatusPill` junto al indicador `En vivo` en la barra superior de `AppShell`, visible para todos los roles (`admin`, `manager`, `agent`), mostrando en tiempo real si la IA está conectada, sin conexión o sin configurar (con tooltip de proveedor, modelo y latencia, y acceso directo a `/configuracion?tab=ai` para perfiles con permiso).
 
 - **Filtro por rango de fechas en Bandeja de Conversaciones (`OperationalInbox.tsx`, `use-operational-inbox.ts`, `conversation.gateway.ts`)**:
   - Agregado selector de fechas (`Todas las fechas`, `Hoy`, `Últimos 7 días`, `Últimos 30 días` y `Rango personalizado` Desde/Hasta) conectado a `from`/`to` en `listConversations` y `getConversationCounts` para consultar chats históricos y sus conteos reales por período.

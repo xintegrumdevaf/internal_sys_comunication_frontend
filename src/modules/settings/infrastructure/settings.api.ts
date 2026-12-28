@@ -415,6 +415,27 @@ export const settingsApi = {
     return unwrap<DriveFileSyncStatusResponse>(res);
   },
 
+  getPublicAiStatus: async (): Promise<{
+    connected: boolean;
+    configured: boolean;
+    provider: string | null;
+    model: string | null;
+    latencyMs?: number;
+    message: string;
+  }> => {
+    const res = await apiGet<{
+      data: {
+        connected: boolean;
+        configured: boolean;
+        provider: string | null;
+        model: string | null;
+        latencyMs?: number;
+        message: string;
+      };
+    }>("/api/settings/ai-status");
+    return unwrap(res);
+  },
+
   getAccessPolicy: async (): Promise<{
     allowedTabs: Array<"channels" | "ai" | "network" | "coverage">;
     tabDepartments?: Record<"channels" | "ai" | "network" | "coverage", string[]>;

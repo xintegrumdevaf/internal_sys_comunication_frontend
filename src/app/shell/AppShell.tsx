@@ -46,6 +46,7 @@ import {
 } from "@/modules/realtime/application/use-realtime";
 import { useUnreadBadge } from "@/modules/realtime/application/unread.state";
 import { NotificationBell } from "@/modules/realtime/ui/NotificationBell";
+import { AiStatusPill } from "@/modules/settings/ui/AiStatusPill";
 import { ThemeToggle } from "@/shared/theme/ThemeToggle";
 import { useErpEmbedBridge } from "@/shared/federation/useErpEmbedBridge";
 
@@ -484,6 +485,8 @@ export function AppShell({
                 </>
               )}
             </div>
+
+            <AiStatusPill />
 
             <NotificationBell />
 
