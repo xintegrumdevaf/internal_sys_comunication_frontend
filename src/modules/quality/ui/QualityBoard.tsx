@@ -161,7 +161,7 @@ export function QualityBoard({
     : "Analizar chats recientes";
 
   return (
-    <div className="space-y-6 animate-fade-up flex-1 flex flex-col min-h-0">
+    <div className="space-y-6 animate-fade-up flex-1 flex flex-col min-h-0 pb-8">
       {/* Banner Informativo con acceso directo para probar el scroll */}
       <div className="p-4 sm:p-5 rounded-xl border border-border bg-card text-xs sm:text-sm text-muted-foreground flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
         <div className="flex items-start gap-3">

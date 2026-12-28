@@ -1,4 +1,4 @@
-import { Clock, Loader2, RefreshCcw, Sparkles } from "lucide-react";
+import { Clock, Info, Loader2, RefreshCcw, Sparkles } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -280,7 +280,7 @@ export function QualityFiltersBar({
             type="button"
             disabled={batchBusy || isAnalyzingAny}
             onClick={onReanalyzeAllChats}
-            title="Vuelve a analizar en segundo plano todos los chats evaluados en este período usando las reglas y prompt vigentes"
+            title={`Reevalúa chats analizados, revisados y fallidos entre ${filters.from || "hace 30 días"} y ${filters.to || "hoy"} según los filtros activos`}
             className="inline-flex items-center justify-center gap-1.5 h-9 text-xs px-3 rounded-lg border border-border bg-card font-bold uppercase hover:bg-muted text-foreground transition-colors disabled:opacity-50 cursor-pointer"
           >
             <RefreshCcw className={`size-3.5 ${batchBusy ? "animate-spin" : ""}`} />
@@ -292,7 +292,7 @@ export function QualityFiltersBar({
           type="button"
           disabled={batchBusy || isAnalyzingAny}
           onClick={onAnalyzePendingChats}
-          title="Encola casos cerrados recientes sin score"
+          title="Encola conversaciones cerradas recientes sin análisis completo o con error"
           className="inline-flex items-center justify-center gap-2 h-9 text-xs px-3.5 rounded-lg border border-primary/40 bg-primary/10 font-bold uppercase hover:bg-primary/20 text-primary transition-colors disabled:opacity-50 shadow-xs cursor-pointer"
         >
           {batchBusy ? (
@@ -302,6 +302,28 @@ export function QualityFiltersBar({
           )}
           <span>{analyzeBtnLabel}</span>
         </button>
+      </div>
+
+      {/* Guía clara sobre el alcance de cada acción */}
+      <div className="w-full flex flex-wrap items-center gap-x-4 gap-y-1 pt-2 border-t border-border/50 text-[11px] text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5">
+          <Info className="size-3.5 text-primary/70 shrink-0" />
+          <span>
+            <strong className="font-semibold text-foreground/90">Reanalizar período:</strong>{" "}
+            reevalúa chats analizados, revisados y fallidos del rango{" "}
+            <strong className="font-semibold text-foreground/90">
+              {filters.from || "últimos 30 días"} – {filters.to || "hoy"}
+            </strong>{" "}
+            (respetando filtros de agente y área).
+          </span>
+        </span>
+        <span>
+          <strong className="font-semibold text-foreground/90">Fallidos o pendientes:</strong> usa{" "}
+          <strong className="font-semibold text-foreground/90">Reintentar</strong> en la fila para
+          un chat puntual o{" "}
+          <strong className="font-semibold text-foreground/90">Analizar chats recientes</strong>{" "}
+          para encolar los incompletos.
+        </span>
       </div>
     </section>
   );

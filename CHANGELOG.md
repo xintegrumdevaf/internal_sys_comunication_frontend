@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed & Improved
+- **Calidad: espaciado inferior y guía clara de reanálisis por período (`QualityBoard.tsx`, `QualityFiltersBar.tsx`)**:
+  - Agregado `pb-8` al contenedor principal de `QualityBoard` para evitar que la paginación quede pegada al borde inferior.
+  - Agregada guía explícita y tooltips en `QualityFiltersBar` detallando qué abarca **Reanalizar período** (rango `Desde`–`Hasta`, filtros de agente/área y estados `ready`, `reviewed` y `failed`) y cómo reintentar análisis fallidos o incompletos (**Reintentar** por fila o **Analizar chats recientes**).
+
 ### Added & Changed
 
 - **Filtro por rango de fechas en Bandeja de Conversaciones (`OperationalInbox.tsx`, `use-operational-inbox.ts`, `conversation.gateway.ts`)**:
@@ -945,6 +950,11 @@ All notable changes to this project will be documented in this file.
 - **API Key Security**: Masked credential input and live catalog fetching without plain-text exposure.
 
 ## [Unreleased]
+
+### Fixed & Improved
+- **Calidad: espaciado inferior y guía clara de reanálisis por período (`QualityBoard.tsx`, `QualityFiltersBar.tsx`)**:
+  - Agregado `pb-8` al contenedor principal de `QualityBoard` para evitar que la paginación quede pegada al borde inferior.
+  - Agregada guía explícita y tooltips en `QualityFiltersBar` detallando qué abarca **Reanalizar período** (rango `Desde`–`Hasta`, filtros de agente/área y estados `ready`, `reviewed` y `failed`) y cómo reintentar análisis fallidos o incompletos (**Reintentar** por fila o **Analizar chats recientes**).
 
 ### Added & Changed
 
